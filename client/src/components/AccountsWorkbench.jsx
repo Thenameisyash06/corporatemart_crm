@@ -208,6 +208,7 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
         paymentId,
         action,
         notes: action === 'APPROVE' ? 'Balance payment verified in bank account.' : discrepancyNote.trim(),
+        transactionRemark: action === 'APPROVE' ? (transactionRemark.trim() || undefined) : undefined,
       });
       if (action === 'APPROVE') {
         toast.success(res.data.message || 'Balance payment verified!');
@@ -512,19 +513,10 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
                     placeholder="e.g. Received via IMPS in ICICI A/c #91823. UTR verified against bank statement. Net of 2% TDS."
                     className="w-full bg-slate-50/50 border border-slate-300 rounded-lg p-2.5 text-xs text-slate-800 focus:outline-none focus:border-slate-800 focus:bg-white transition"
                   />
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] text-slate-400">
-                      Recorded as Accounts Desk Transaction Narration for this deal
+                      Automatically saved as Accounts Desk Narration when you verify this dossier
                     </span>
-                    <button
-                      type="button"
-                      onClick={handleSaveTransactionRemark}
-                      disabled={savingRemark}
-                      className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition disabled:opacity-50 shadow-xs"
-                    >
-                      <Save className="w-3.5 h-3.5" />
-                      <span>{savingRemark ? 'Saving...' : 'Save Narration'}</span>
-                    </button>
                   </div>
                 </div>
               </div>

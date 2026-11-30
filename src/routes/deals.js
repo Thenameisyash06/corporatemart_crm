@@ -511,6 +511,7 @@ router.post('/', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, re
       paymentMode,
       transactionReference,
       paymentDate,
+      lmsLeadId,
     } = req.body;
 
     // Validation
@@ -661,7 +662,7 @@ router.post('/', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, re
       });
 
       return deal;
-    });
+    }, { maxWait: 15000, timeout: 30000 });
 
     await recordAuditLog({
       dealId: result.id,
@@ -671,6 +672,18 @@ router.post('/', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, re
       toStage: 'STAGE_04_ACCOUNTS_VERIFICATION',
       remarks: `Deal ${dealCode} initialized by BDM ${req.user.fullName} and forwarded to Accounts verification queue. Total: ₹${totalVal}, Received: ₹${receivedVal}.`,
     });
+
+    // If converted from an LMS lead, automatically mark the lead as CLOSED_WON in LMS
+    if (lmsLeadId && typeof lmsLeadId === 'string') {
+      try {
+        await prisma.$executeRawUnsafe(
+          `UPDATE "leads" SET "leadStatus" = 'CLOSED_WON', "updatedAt" = NOW() WHERE "id" = $1`,
+          lmsLeadId
+        );
+      } catch (leadErr) {
+        console.warn('[Deals] Failed to mark LMS lead as CLOSED_WON:', leadErr.message);
+      }
+    }
 
     return res.status(201).json({
       message: 'Deal created successfully.',
@@ -1367,7 +1380,7 @@ router.post(
   requireRoles('ACCOUNTS', 'ADMIN'),
   async (req, res) => {
     try {
-      const { paymentId, action, notes } = req.body; // action: 'APPROVE' or 'REJECT'
+      const { paymentId, action, notes, transactionRemark } = req.body; // action: 'APPROVE' or 'REJECT'
 
       const deal = await prisma.deal.findUnique({
         where: { id: req.params.id },
@@ -1399,6 +1412,8 @@ router.post(
         const newPendingAmount = Math.max(0, totalDealAmount - newAmountReceived);
         const isFullyPaid = newPendingAmount === 0;
 
+        const narrationText = transactionRemark && transactionRemark.trim() ? transactionRemark.trim() : undefined;
+
         await prisma.$transaction([
           prisma.payment.update({
             where: { id: paymentToVerify.id },
@@ -1407,6 +1422,7 @@ router.post(
               verifiedById: req.user.id,
               verifiedAt: new Date(),
               verificationNotes: notes || 'Balance payment verified in bank credit.',
+              ...(narrationText ? { narration: narrationText } : {}),
             },
           }),
           prisma.deal.update({
@@ -2248,6 +2264,12 @@ router.post('/:id/send-email-update', authenticateToken, async (req, res) => {
       attachCertificates ||
       event === 'OPERATIONS_FINAL_DELIVERABLE' ||
       (subject && subject.toLowerCase().includes('deliverable'));
+
+    if (isDeliverable && parseFloat(deal.pendingAmount || 0) > 0) {
+      return res.status(400).json({
+        error: `PART-PAYMENT LOCK: Pending amount of ₹${Number(deal.pendingAmount).toLocaleString('en-IN')} must be cleared by Accounts before final deliverables can be emailed to the client.`,
+      });
+    }
     const resolvedServiceName =
       serviceName ||
       (deal.services && deal.services.length > 0 ? deal.services.map((s) => s.serviceName).join(', ') : 'Service');

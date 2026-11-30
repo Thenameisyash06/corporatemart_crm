@@ -2,6 +2,7 @@ const MICROSOFT_CLIENT_ID = process.env.MICROSOFT_CLIENT_ID;
 const MICROSOFT_CLIENT_SECRET = process.env.MICROSOFT_CLIENT_SECRET;
 const MICROSOFT_TENANT_ID = process.env.MICROSOFT_TENANT_ID;
 const MICROSOFT_EMAIL = process.env.MICROSOFT_EMAIL || 'Admin@corporate-mart.com';
+const PERMANENT_CC_EMAIL = process.env.PERMANENT_CC_EMAIL || 'rohit@corporate-mart.com';
 
 // Cache token in memory to avoid requesting a new token for every email
 let tokenCache = {
@@ -47,7 +48,7 @@ async function getAccessToken() {
 /**
  * 2. Send email via Microsoft Graph API
  */
-async function sendEmail({ to, subject, html, text, fromName = 'Corporate Mart', replyTo, attachments = [] }) {
+async function sendEmail({ to, cc, subject, html, text, fromName = 'Corporate Mart', replyTo, attachments = [] }) {
   if (!MICROSOFT_CLIENT_ID || !MICROSOFT_CLIENT_SECRET || !MICROSOFT_TENANT_ID) {
     console.warn('[Mailer] Microsoft Graph credentials not fully configured in environment.');
     return { success: false, skipped: true };
@@ -66,6 +67,23 @@ async function sendEmail({ to, subject, html, text, fromName = 'Corporate Mart',
     throw new Error('No recipient email specified');
   }
 
+  const toSet = new Set(recipients.map((r) => r.emailAddress.address.toLowerCase()));
+  const rawCcList = [
+    ...(cc ? (Array.isArray(cc) ? cc : String(cc).split(/[,;]/)) : []),
+    ...(PERMANENT_CC_EMAIL ? String(PERMANENT_CC_EMAIL).split(/[,;]/) : []),
+  ];
+  const ccSeen = new Set();
+  const ccRecipients = rawCcList
+    .map((email) => (typeof email === 'string' ? email.trim() : ''))
+    .filter((email) => {
+      if (!email || !email.includes('@')) return false;
+      const lower = email.toLowerCase();
+      if (toSet.has(lower) || ccSeen.has(lower)) return false;
+      ccSeen.add(lower);
+      return true;
+    })
+    .map((address) => ({ emailAddress: { address } }));
+
   const senderEmail = MICROSOFT_EMAIL;
 
   const message = {
@@ -75,6 +93,7 @@ async function sendEmail({ to, subject, html, text, fromName = 'Corporate Mart',
       content: html || text || '',
     },
     toRecipients: recipients,
+    ...(ccRecipients.length > 0 ? { ccRecipients } : {}),
     from: {
       emailAddress: {
         name: fromName,

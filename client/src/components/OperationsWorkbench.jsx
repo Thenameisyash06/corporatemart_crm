@@ -1189,25 +1189,33 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
         return next;
       });
 
-      // 3. Automatically dispatch deliverable certificate email to client
+      // 3. Automatically dispatch deliverable certificate email to client ONLY if full payment is cleared
       const targetDeal = (deals || []).find((d) => d.id === dealId) || activeDeal;
-      try {
-        const clientEmail = targetDeal?.client?.email;
-        if (clientEmail) {
-          const currentServiceName = svc?.serviceName || 'Service';
-          await api.post(`/deals/${dealId}/send-email-update`, {
-            event: 'OPERATIONS_FINAL_DELIVERABLE',
-            serviceName: currentServiceName,
-            subject: `${currentServiceName} deliverables`,
-            message: `We are pleased to inform you that your filing for "${currentServiceName}" has been completed, and the official deliverable certificate(s) have been generated. Please find the official deliverable document(s) attached to this email.`,
-            stepCompleted: `Completed: ${currentServiceName}`,
-            attachCertificates: true,
-            hideNote: true,
-          });
-          toast.success(`Deliverable document(s) sent via email to ${clientEmail}!`, 'Email Sent');
+      const pendingBal = Number(targetDeal?.pendingAmount || 0);
+      if (pendingBal <= 0) {
+        try {
+          const clientEmail = targetDeal?.client?.email;
+          if (clientEmail) {
+            const currentServiceName = svc?.serviceName || 'Service';
+            await api.post(`/deals/${dealId}/send-email-update`, {
+              event: 'OPERATIONS_FINAL_DELIVERABLE',
+              serviceName: currentServiceName,
+              subject: `${currentServiceName} deliverables`,
+              message: `We are pleased to inform you that your filing for "${currentServiceName}" has been completed, and the official deliverable certificate(s) have been generated. Please find the official deliverable document(s) attached to this email.`,
+              stepCompleted: `Completed: ${currentServiceName}`,
+              attachCertificates: true,
+              hideNote: true,
+            });
+            toast.success(`Deliverable document(s) sent via email to ${clientEmail}!`, 'Email Sent');
+          }
+        } catch (emailErr) {
+          console.warn('Auto deliverable email send error:', emailErr);
         }
-      } catch (emailErr) {
-        console.warn('Auto deliverable email send error:', emailErr);
+      } else {
+        toast.warning(
+          `Deliverable uploaded & service completed, but client email delivery is locked until pending balance (₹${pendingBal.toLocaleString('en-IN')}) is cleared by Accounts.`,
+          'Part-Payment Hold'
+        );
       }
 
       // 4. Automatically mark deal stage as Completed (Stage 07) and Delivered (Stage 08) when all services are completed

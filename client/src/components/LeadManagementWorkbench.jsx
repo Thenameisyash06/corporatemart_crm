@@ -4099,10 +4099,14 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
                               onClick={() => {
                                 if (onConvertToDeal) {
                                   onConvertToDeal({
+                                    lmsLeadId: lead.id,
                                     companyName: lead.companyName,
                                     clientName: lead.directorName || lead.companyName,
                                     clientPhone: lead.mobileNo,
                                     clientEmail: lead.emailId || '',
+                                    bdmName2: lead.bdmName2 || '',
+                                    leaderName: lead.leaderName || '',
+                                    closerStatus: lead.closerStatus || '',
                                     remarks: `Converted from LMS (Client Status: ${normalizeClientStatus(lead.clientStatus)}, Funnel Value: ₹${lead.dealValue || 0}, Leader: ${lead.leaderName}, Source: ${lead.sourcingStatus}). Quotation: ${lead.quotationFileName || 'None'}. ${lead.remarks || ''}`,
                                   });
                                 }

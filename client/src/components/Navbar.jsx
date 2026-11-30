@@ -93,42 +93,6 @@ export default function Navbar({
           </div>
         </div>
 
-        {/* Operations Specialist Quick Switcher */}
-        {currentUser?.role === 'OPERATIONS' && (
-          <div className="hidden md:flex items-center bg-indigo-50/80 px-2.5 py-1 rounded-xl border border-indigo-200 gap-2 text-xs">
-            <span className="text-[11px] text-indigo-900 font-bold flex items-center gap-1.5">
-              <Users className="w-3.5 h-3.5 text-indigo-600" /> Specialist:
-            </span>
-            <select
-              value={currentUser?.email}
-              onChange={(e) => {
-                const list = [
-                  { label: 'Operation Manager', email: 'ops@corporatemart.com', pass: 'OpsMgr@901', role: 'OPERATIONS' },
-                  { label: 'RONAK DONGA (Certifications)', email: 'ronak.donga@corporatemart.com', pass: 'Ronak@8693', role: 'OPERATIONS' },
-                  { label: 'PRUTHVI THAKOR (Certifications)', email: 'pruthvi.thakor@corporatemart.com', pass: 'Pruthvi@7095', role: 'OPERATIONS' },
-                  { label: 'Kinjal Pandya (Pitch Deck)', email: 'kinjal.pandya@corporatemart.com', pass: 'Kinjal@3548', role: 'OPERATIONS' },
-                  { label: 'Shugufi Khan (Pitch Deck)', email: 'shugufi.khan@corporatemart.com', pass: 'Shugufi@1684', role: 'OPERATIONS' },
-                  { label: 'Mohammad Adil (Pitch Deck)', email: 'mohammad.adil@corporatemart.com', pass: 'Adil@4362', role: 'OPERATIONS' },
-                  { label: 'Yash Dubey (Digital)', email: 'yash.dubey@corporatemart.com', pass: 'Yash@9229', role: 'OPERATIONS' },
-                  { label: 'Karmrajsinh Vaghela (Digital)', email: 'karmrajsinh.vaghela@corporatemart.com', pass: 'Karmraj@9793', role: 'OPERATIONS' },
-                ];
-                const selected = list.find((u) => u.email === e.target.value);
-                if (selected) handleQuickSwitch(selected);
-              }}
-              className="bg-white border border-indigo-200 rounded-lg px-2 py-1 text-xs font-semibold text-slate-800 focus:outline-none focus:border-indigo-500 shadow-xs"
-            >
-              <option value="ops@corporatemart.com">Operation Manager</option>
-              <option value="ronak.donga@corporatemart.com">RONAK DONGA (Certifications)</option>
-              <option value="pruthvi.thakor@corporatemart.com">PRUTHVI THAKOR (Certifications)</option>
-              <option value="kinjal.pandya@corporatemart.com">Kinjal Pandya (Pitch Deck)</option>
-              <option value="shugufi.khan@corporatemart.com">Shugufi Khan (Pitch Deck)</option>
-              <option value="mohammad.adil@corporatemart.com">Mohammad Adil (Pitch Deck)</option>
-              <option value="yash.dubey@corporatemart.com">Yash Dubey (Digital)</option>
-              <option value="karmrajsinh.vaghela@corporatemart.com">Karmrajsinh Vaghela (Digital)</option>
-            </select>
-          </div>
-        )}
-
         {/* Right: Active Profile & Sign Out */}
         <div className="flex items-center space-x-2">
           {/* Today's Meetings Notification Button with Indicator Dot (BDM Leaders & Members only - Removed from Admin) */}

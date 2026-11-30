@@ -668,18 +668,29 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
                             </span>
                           </div>
 
-                          {/* Tranche Remark / Payment Note */}
-                          {p.remarks && (
-                            <div className="text-slate-700 bg-slate-50 p-2 rounded border border-slate-200 flex items-start gap-1.5">
-                              <MessageSquare className="w-3.5 h-3.5 text-slate-500 mt-0.5 flex-shrink-0" />
-                              <div>
-                                <span className="font-semibold text-slate-900">
-                                  {p.trancheNumber === 1 ? 'Narration / Payment Remark: ' : `Tranche #${p.trancheNumber} Remark: `}
-                                </span>
-                                <span>{p.remarks}</span>
-                              </div>
+                          {/* Tranche Payment Remark (BDM) */}
+                          <div className="text-slate-700 bg-slate-50 p-2 rounded border border-slate-200 flex items-start gap-1.5">
+                            <MessageSquare className="w-3.5 h-3.5 text-slate-500 mt-0.5 flex-shrink-0" />
+                            <div>
+                              <span className="font-semibold text-slate-900">
+                                {p.trancheNumber === 1 ? 'Payment Remark: ' : `Tranche #${p.trancheNumber} Remark: `}
+                              </span>
+                              <span className={p.remarks ? '' : 'text-slate-400 italic'}>
+                                {p.remarks || 'No remark filled'}
+                              </span>
                             </div>
-                          )}
+                          </div>
+
+                          {/* Accounts Narration */}
+                          <div className="text-indigo-900 bg-indigo-50/50 p-2 rounded border border-indigo-200 flex items-start gap-1.5">
+                            <MessageSquare className="w-3.5 h-3.5 text-indigo-600 mt-0.5 flex-shrink-0" />
+                            <div>
+                              <span className="font-semibold">Accounts Narration: </span>
+                              <span className={p.narration ? '' : 'text-indigo-700/70 italic'}>
+                                {p.narration || 'No narration filled'}
+                              </span>
+                            </div>
+                          </div>
 
                           {/* Tranche Verification Note */}
                           {p.verificationNotes && (

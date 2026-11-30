@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   X,
   Plus,
@@ -43,6 +43,13 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
   const isEditMode = Boolean(dealToEdit);
   const [existingDocs, setExistingDocs] = useState([]);
   const [deletedDocIds, setDeletedDocIds] = useState([]);
+  const modalBodyRef = useRef(null);
+
+  useEffect(() => {
+    if (isOpen && modalBodyRef.current) {
+      modalBodyRef.current.scrollTop = 0;
+    }
+  }, [step, isOpen]);
 
 
   useEffect(() => {
@@ -234,6 +241,7 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
   const [paymentProofFile, setPaymentProofFile] = useState(null);
   const [kycFiles, setKycFiles] = useState([]);
   const [bdmList, setBdmList] = useState([]);
+  const autoPopulatedLeadRef = useRef(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -244,8 +252,50 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
         .catch((err) => {
           console.error('Failed to load BDMs list:', err);
         });
+    } else {
+      autoPopulatedLeadRef.current = null;
     }
   }, [isOpen]);
+
+  // Auto-select Co-BDM (bdmName2) and Leader (when Lead Sharing) from LMS lead data
+  useEffect(() => {
+    if (!isOpen || dealToEdit || !initialData || bdmList.length === 0) return;
+    if (autoPopulatedLeadRef.current === initialData) return;
+
+    const findBdmIdByName = (rawName) => {
+      const target = (rawName || '').trim().toLowerCase();
+      if (!target || target === '-- none (single bdm) --' || target === 'none') return null;
+      const exact = bdmList.find((u) => (u.fullName || '').trim().toLowerCase() === target);
+      if (exact) return exact.id;
+      const partial = bdmList.find((u) => {
+        const fn = (u.fullName || '').trim().toLowerCase();
+        return fn && (fn.includes(target) || target.includes(fn));
+      });
+      return partial ? partial.id : null;
+    };
+
+    const autoIds = [];
+    const coBdmId = findBdmIdByName(initialData.bdmName2);
+    if (coBdmId && coBdmId !== loggedInUser?.id) {
+      autoIds.push(coBdmId);
+    }
+
+    const isLeadSharing = (initialData.closerStatus || '').toUpperCase().includes('LEAD SHARING');
+    if (isLeadSharing && initialData.leaderName) {
+      const leaderId = findBdmIdByName(initialData.leaderName);
+      if (leaderId && leaderId !== loggedInUser?.id && !autoIds.includes(leaderId)) {
+        autoIds.push(leaderId);
+      }
+    }
+
+    autoPopulatedLeadRef.current = initialData;
+    if (autoIds.length > 0) {
+      setForm((prev) => ({
+        ...prev,
+        coBdmIds: Array.from(new Set([...(prev.coBdmIds || []), ...autoIds])),
+      }));
+    }
+  }, [isOpen, dealToEdit, initialData, bdmList, loggedInUser?.id]);
 
   const handleAddCoBdm = (bdmId) => {
     if (!bdmId) return;
@@ -546,6 +596,7 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
         totalAmount: totalVal,
         amountReceived: receivedVal,
         paymentType: pendingVal > 0 ? 'PART_PAYMENT' : 'FULL_PAYMENT',
+        lmsLeadId: !isEditMode && initialData?.lmsLeadId ? initialData.lmsLeadId : undefined,
         services: form.services.map((s) => {
           const dealFee = parseFloat(s.dealAmount !== undefined ? s.dealAmount : s.serviceFee) || 0;
           const gstFee = Math.round(dealFee * 0.18);
@@ -624,6 +675,9 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
         toast.success(`Deal #${dealToEdit.dealCode} details updated and re-submitted to ${targetDept} for verification!`);
       } else {
         toast.success('New deal created successfully! Dispatched to Accounts Desk.');
+        if (initialData?.lmsLeadId) {
+          window.dispatchEvent(new CustomEvent('app_refresh_all'));
+        }
       }
       onSuccess(dealId);
       onClose();
@@ -705,7 +759,7 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
         </div>
 
         {/* Body Content */}
-        <div className="p-6 overflow-y-auto flex-1 space-y-5">
+        <div ref={modalBodyRef} className="p-6 overflow-y-auto flex-1 space-y-5">
           {error && (
             <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs flex items-start justify-between gap-3 shadow-xs animate-in fade-in">
               <div className="flex items-start gap-2.5">

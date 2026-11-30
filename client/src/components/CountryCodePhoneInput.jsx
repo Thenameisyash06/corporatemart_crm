@@ -207,13 +207,13 @@ export default function CountryCodePhoneInput({
   };
 
   return (
-    <div className={`relative flex items-center ${className}`} ref={dropdownRef}>
+    <div className={`relative flex items-center min-w-0 ${className}`} ref={dropdownRef}>
       {/* Country Code Selector Button */}
       <button
         type="button"
         disabled={disabled}
         onClick={() => setIsOpen((prev) => !prev)}
-        className="flex items-center gap-1.5 px-2.5 h-full min-w-[76px] sm:min-w-[84px] bg-slate-100/90 hover:bg-slate-200/90 text-slate-800 rounded-l-xl border-r border-slate-300 transition-colors focus:outline-none flex-shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed select-none"
+        className="flex items-center gap-1 px-2 h-full min-w-[68px] sm:min-w-[78px] bg-slate-100/90 hover:bg-slate-200/90 text-slate-800 rounded-l-[inherit] border-r border-slate-300 transition-colors focus:outline-none flex-shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed select-none"
         title={`Selected: ${selectedCountry.name} (${selectedCountry.code}). Click to switch country code.`}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
@@ -238,7 +238,7 @@ export default function CountryCodePhoneInput({
         value={nationalNumber}
         onChange={handleNumberChange}
         placeholder={placeholder || selectedCountry.placeholder || 'Phone Number'}
-        className={`flex-1 h-full bg-transparent px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none font-mono tabular-nums ${inputClassName}`}
+        className={`flex-1 min-w-0 w-full h-full bg-transparent px-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none font-mono tabular-nums ${inputClassName}`}
       />
 
       {/* Clear number button */}
@@ -250,7 +250,7 @@ export default function CountryCodePhoneInput({
             emitChange(selectedCountry, '');
             inputRef.current?.focus();
           }}
-          className="p-1 mr-2 text-slate-400 hover:text-slate-600 rounded-full hover:bg-slate-200/60 transition-colors"
+          className="p-1 mr-1.5 shrink-0 text-slate-400 hover:text-slate-600 rounded-full hover:bg-slate-200/60 transition-colors"
           title="Clear number"
         >
           <X className="w-3 h-3" />
