@@ -103,24 +103,28 @@ export default function Navbar({
               value={currentUser?.email}
               onChange={(e) => {
                 const list = [
-                  { label: 'Vikram Singh (Manager)', email: 'ops@corporatemart.com', pass: 'ops123', role: 'OPERATIONS' },
-                  { label: 'Priya Sharma (ROC & Inc)', email: 'priya.sharma@corporatemart.com', pass: 'ops123', role: 'OPERATIONS' },
-                  { label: 'Amit Patel (Pitch & Valuation)', email: 'amit.patel@corporatemart.com', pass: 'ops123', role: 'OPERATIONS' },
-                  { label: 'Rahul Nair (Tech & Web)', email: 'rahul.nair@corporatemart.com', pass: 'ops123', role: 'OPERATIONS' },
-                  { label: 'Siddharth Rawat (GeM & Tenders)', email: 'siddharth.rawat@corporatemart.com', pass: 'ops123', role: 'OPERATIONS' },
-                  { label: 'Neha Joshi (Certifications)', email: 'ops2@corporatemart.com', pass: 'ops123', role: 'OPERATIONS' },
+                  { label: 'Operation Manager', email: 'ops@corporatemart.com', pass: 'OpsMgr@901', role: 'OPERATIONS' },
+                  { label: 'RONAK DONGA (Certifications)', email: 'ronak.donga@corporatemart.com', pass: 'Ronak@8693', role: 'OPERATIONS' },
+                  { label: 'PRUTHVI THAKOR (Certifications)', email: 'pruthvi.thakor@corporatemart.com', pass: 'Pruthvi@7095', role: 'OPERATIONS' },
+                  { label: 'Kinjal Pandya (Pitch Deck)', email: 'kinjal.pandya@corporatemart.com', pass: 'Kinjal@3548', role: 'OPERATIONS' },
+                  { label: 'Shugufi Khan (Pitch Deck)', email: 'shugufi.khan@corporatemart.com', pass: 'Shugufi@1684', role: 'OPERATIONS' },
+                  { label: 'Mohammad Adil (Pitch Deck)', email: 'mohammad.adil@corporatemart.com', pass: 'Adil@4362', role: 'OPERATIONS' },
+                  { label: 'Yash Dubey (Digital)', email: 'yash.dubey@corporatemart.com', pass: 'Yash@9229', role: 'OPERATIONS' },
+                  { label: 'Karmrajsinh Vaghela (Digital)', email: 'karmrajsinh.vaghela@corporatemart.com', pass: 'Karmraj@9793', role: 'OPERATIONS' },
                 ];
                 const selected = list.find((u) => u.email === e.target.value);
                 if (selected) handleQuickSwitch(selected);
               }}
               className="bg-white border border-indigo-200 rounded-lg px-2 py-1 text-xs font-semibold text-slate-800 focus:outline-none focus:border-indigo-500 shadow-xs"
             >
-              <option value="ops@corporatemart.com">Vikram Singh (Operations Manager)</option>
-              <option value="priya.sharma@corporatemart.com">Priya Sharma (ROC & Incorporation)</option>
-              <option value="amit.patel@corporatemart.com">Amit Patel (Financial & Pitch)</option>
-              <option value="rahul.nair@corporatemart.com">Rahul Nair (Tech Lead & Full Stack)</option>
-              <option value="siddharth.rawat@corporatemart.com">Siddharth Rawat (GeM & Tenders)</option>
-              <option value="ops2@corporatemart.com">Neha Joshi (Operations Executive)</option>
+              <option value="ops@corporatemart.com">Operation Manager</option>
+              <option value="ronak.donga@corporatemart.com">RONAK DONGA (Certifications)</option>
+              <option value="pruthvi.thakor@corporatemart.com">PRUTHVI THAKOR (Certifications)</option>
+              <option value="kinjal.pandya@corporatemart.com">Kinjal Pandya (Pitch Deck)</option>
+              <option value="shugufi.khan@corporatemart.com">Shugufi Khan (Pitch Deck)</option>
+              <option value="mohammad.adil@corporatemart.com">Mohammad Adil (Pitch Deck)</option>
+              <option value="yash.dubey@corporatemart.com">Yash Dubey (Digital)</option>
+              <option value="karmrajsinh.vaghela@corporatemart.com">Karmrajsinh Vaghela (Digital)</option>
             </select>
           </div>
         )}

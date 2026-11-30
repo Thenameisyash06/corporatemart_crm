@@ -69,57 +69,30 @@ export const OPS_DOCUMENT_TYPES = [
 export const EXPERTISE_SECTORS = [
   {
     id: 'CERTIFICATION',
-    name: 'Certifications & Quality',
+    name: 'Certifications',
     icon: Award,
     badgeColor: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    description: 'ISO 9001/14001, CE Mark, Halal, GMP, Startup India, MSME/Udyam',
-    keywords: ['iso', 'certification', 'halal', 'ce', 'gmp', 'startup', 'msme', 'udyam', 'compliance', 'audit'],
-    specialists: ['Neha Joshi (Certifications Specialist)', 'Vikram Singh (Operations Manager)'],
+    description: 'ISO 9001/14001, CE Mark, Halal, GMP, Startup India, MSME/Udyam, Trademark & Compliance',
+    keywords: ['iso', 'certification', 'halal', 'ce', 'gmp', 'startup', 'msme', 'udyam', 'compliance', 'audit', 'trademark', 'incorporation', 'gem'],
+    specialists: ['RONAK DONGA', 'PRUTHVI THAKOR', 'Operation Manager'],
   },
   {
     id: 'PITCH_DECK',
-    name: 'Pitch Decks & Valuation',
+    name: 'Pitch Deck',
     icon: Presentation,
     badgeColor: 'bg-purple-50 text-purple-700 border-purple-200',
-    description: 'Investor Pitch Decks, Financial Modeling, CMA Data, Business Valuation',
-    keywords: ['pitch', 'deck', 'valuation', 'financial model', 'cma', 'business plan', 'projection', 'investor'],
-    specialists: ['Amit Patel (Financial & Pitch Specialist)', 'Vikram Singh (Operations Manager)'],
+    description: 'Investor Pitch Decks, Financial Modeling, CMA Data, Business Valuation, Project Reports',
+    keywords: ['pitch', 'deck', 'valuation', 'financial model', 'cma', 'business plan', 'projection', 'investor', 'dpr'],
+    specialists: ['Kinjal Pandya', 'Shugufi Khan', 'Mohammad Adil', 'Operation Manager'],
   },
   {
-    id: 'DEVELOPMENT',
-    name: 'Tech & Web Development',
+    id: 'DIGITAL',
+    name: 'Digital',
     icon: Code,
     badgeColor: 'bg-blue-50 text-blue-700 border-blue-200',
-    description: 'Corporate Websites, E-Commerce Portals, Domain & Hosting, Web Applications',
-    keywords: ['web', 'development', 'website', 'portal', 'app', 'domain', 'hosting', 'tech', 'software', 'ui'],
-    specialists: ['Rahul Nair (Tech Lead & Full Stack)', 'Vikram Singh (Operations Manager)'],
-  },
-  {
-    id: 'INCORPORATION',
-    name: 'Incorporation & MCA',
-    icon: Building2,
-    badgeColor: 'bg-indigo-50 text-indigo-700 border-indigo-200',
-    description: 'Pvt Ltd, LLP, OPC, Section 8, SPICe+ Part B, MoA/AoA, ROC Filings',
-    keywords: ['incorporation', 'pvt ltd', 'llp', 'opc', 'spice', 'mca', 'roc', 'company registration', 'director'],
-    specialists: ['Priya Sharma (ROC & Incorporation Specialist)', 'Vikram Singh (Operations Manager)'],
-  },
-  {
-    id: 'GOVT_TENDERS',
-    name: 'GeM Portal & Govt Tenders',
-    icon: Landmark,
-    badgeColor: 'bg-amber-50 text-amber-800 border-amber-200',
-    description: 'GeM Portal Vendor Registration, Bid Assessment, Tender Documentation',
-    keywords: ['gem', 'tender', 'government tender', 'bid', 'vendor assessment', 'eprocure'],
-    specialists: ['Siddharth Rawat (GeM & Tender Specialist)', 'Vikram Singh (Operations Manager)'],
-  },
-  {
-    id: 'IP_TRADEMARKS',
-    name: 'Trademarks & IP Rights',
-    icon: Scale,
-    badgeColor: 'bg-rose-50 text-rose-700 border-rose-200',
-    description: 'Trademark Filing, Copyright, Provisional Patent, Objection Handling',
-    keywords: ['trademark', 'copyright', 'patent', 'ip', 'brand', 'logo registration'],
-    specialists: ['Neha Joshi (Certifications Specialist)', 'Vikram Singh (Operations Manager)'],
+    description: 'Corporate Websites, E-Commerce Portals, Digital Marketing, SEO, Domain & Hosting, Web Apps',
+    keywords: ['digital', 'web', 'development', 'website', 'portal', 'app', 'domain', 'hosting', 'tech', 'software', 'ui', 'seo', 'marketing'],
+    specialists: ['Yash Dubey', 'Karmrajsinh Vaghela', 'Operation Manager'],
   },
 ];
 
@@ -131,38 +104,66 @@ function detectSector(serviceName = '') {
       return sector;
     }
   }
-  return EXPERTISE_SECTORS[3]; // Default to Incorporation & MCA
+  return EXPERTISE_SECTORS[0]; // Default to Certifications
 }
 
-// Mock Team Members for Sectors (merged with actual DB users)
+// Team Specialists metadata (merged with actual DB users)
 const MOCK_TEAM_SPECIALISTS = [
   {
-    id: 'mock-amit-patel',
-    fullName: 'Amit Patel (Financial & Pitch Specialist)',
-    email: 'amit.patel@corporatemart.com',
+    id: 'mock-ronak-donga',
+    fullName: 'RONAK DONGA',
+    email: 'ronak.donga@corporatemart.com',
+    phone: '7041728693',
+    sectorId: 'CERTIFICATION',
+    designation: 'Certifications Specialist',
+  },
+  {
+    id: 'mock-pruthvi-thakor',
+    fullName: 'PRUTHVI THAKOR',
+    email: 'pruthvi.thakor@corporatemart.com',
+    phone: '7041867095',
+    sectorId: 'CERTIFICATION',
+    designation: 'Certifications Specialist',
+  },
+  {
+    id: 'mock-kinjal-pandya',
+    fullName: 'Kinjal Pandya',
+    email: 'kinjal.pandya@corporatemart.com',
+    phone: '7041583548',
     sectorId: 'PITCH_DECK',
-    designation: 'Senior Financial Analyst',
+    designation: 'Pitch Deck Specialist',
   },
   {
-    id: 'mock-rahul-nair',
-    fullName: 'Rahul Nair (Tech Lead & Full Stack)',
-    email: 'rahul.nair@corporatemart.com',
-    sectorId: 'DEVELOPMENT',
-    designation: 'Lead Solutions Architect',
+    id: 'mock-shugufi-khan',
+    fullName: 'Shugufi Khan',
+    email: 'shugufi.khan@corporatemart.com',
+    phone: '9315511684',
+    sectorId: 'PITCH_DECK',
+    designation: 'Pitch Deck Specialist',
   },
   {
-    id: 'mock-priya-sharma',
-    fullName: 'Priya Sharma (ROC & Incorporation Specialist)',
-    email: 'priya.sharma@corporatemart.com',
-    sectorId: 'INCORPORATION',
-    designation: 'Company Law Executive',
+    id: 'mock-mohammad-adil',
+    fullName: 'Mohammad Adil',
+    email: 'mohammad.adil@corporatemart.com',
+    phone: '8595944362',
+    sectorId: 'PITCH_DECK',
+    designation: 'Pitch Deck Specialist',
   },
   {
-    id: 'mock-siddharth-rawat',
-    fullName: 'Siddharth Rawat (GeM & Tender Specialist)',
-    email: 'siddharth.rawat@corporatemart.com',
-    sectorId: 'GOVT_TENDERS',
-    designation: 'Tender Consultant',
+    id: 'mock-yash-dubey',
+    fullName: 'Yash Dubey',
+    email: 'yash.dubey@corporatemart.com',
+    phone: '9516449229',
+    sectorId: 'DIGITAL',
+    designation: 'Digital Specialist',
+  },
+  {
+    id: 'mock-karmrajsinh-vaghela',
+    fullName: 'Karmrajsinh Vaghela',
+    email: 'karmrajsinh.vaghela@corporatemart.com',
+    phone: '9662659793',
+    sectorId: 'DIGITAL',
+    designation: 'Digital Specialist',
   },
 ];
 
@@ -673,7 +674,7 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
         return sector;
       }
     }
-    return EXPERTISE_SECTORS[3]; // Default to Incorporation
+    return EXPERTISE_SECTORS[0]; // Default to Certifications
   }, [currentUser, isManager]);
 
   // Helper: Detect whether a service is assigned to the current logged-in user (manager or specialist)
@@ -2973,7 +2974,7 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
             <div>
               <h3 className="text-sm font-bold text-slate-900">Operations Team Capacity & Workload Balance</h3>
               <p className="text-xs text-slate-500">
-                Track specialist allocations across Certifications, Pitch Decks, Tech Development, and Incorporations
+                Track specialist allocations across Certifications, Pitch Deck, and Digital
               </p>
             </div>
             <button

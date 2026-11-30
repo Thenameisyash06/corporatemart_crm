@@ -276,12 +276,12 @@ export default function RmWorkbench({ currentUser, onRefreshParent, onOpenDossie
 
       await api.post(`/deals/${selectedDeal.id}/rm-handover`, {
         notes: handoverNotes,
-        renewals: renewals,
+        renewals: [],
       });
 
       setFeedback({
         type: 'success',
-        message: `Deal ${selectedDeal.dealCode} closed! Handover confirmed & renewals recorded in CRM.`,
+        message: `Deal ${selectedDeal.dealCode} closed! Handover confirmed in CRM.`,
       });
 
       await fetchRmQueue();
@@ -802,36 +802,188 @@ export default function RmWorkbench({ currentUser, onRefreshParent, onOpenDossie
                   </div>
                 )}
 
-                {/* Attached Files Quick Tray */}
-                {selectedDeal.documents?.length > 0 && (
-                  <div className="space-y-1.5 pt-1">
+                {/* Payment Tranches, Remarks & Narrations */}
+                {selectedDeal.payments?.length > 0 && (
+                  <div className="space-y-2 pt-1">
                     <span className="text-[10px] font-bold text-slate-500 uppercase block">
-                      Deal Files & Verification Documents ({selectedDeal.documents.length})
+                      Payment Tranches, Remarks &amp; Narrations ({selectedDeal.payments.length})
                     </span>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {selectedDeal.documents.map((doc) => (
-                        <div
-                          key={doc.id}
-                          className="p-2 bg-white border border-slate-200 rounded-lg flex items-center justify-between text-xs"
-                        >
-                          <div className="flex items-center space-x-2 truncate mr-2">
-                            <FileText className="w-3.5 h-3.5 text-indigo-600 flex-shrink-0" />
-                            <span className="font-medium text-slate-800 truncate" title={doc.title || doc.fileName}>
-                              {doc.title || doc.fileName}
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => handlePreviewDocument(doc.id)}
-                            className="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[11px] font-medium flex items-center gap-1 transition"
-                          >
-                            <Eye className="w-3 h-3" /> Preview
-                          </button>
-                        </div>
-                      ))}
+                    <div className="space-y-2">
+                      {[...selectedDeal.payments]
+                        .sort((a, b) => (a.trancheNumber || 1) - (b.trancheNumber || 1))
+                        .map((p) => {
+                          const remarkText = p.remarks || null;
+                          const accountsNarration = p.narration || null;
+                          const statusBadge =
+                            p.status === 'VERIFIED'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : p.status === 'REJECTED'
+                                ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                : 'bg-amber-50 text-amber-700 border-amber-200';
+                          return (
+                            <div
+                              key={p.id}
+                              className="p-3 bg-white border border-slate-200 rounded-xl space-y-1.5 text-xs shadow-2xs"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="font-bold text-slate-900">
+                                    Tranche #{p.trancheNumber}: ₹{Number(p.amount || 0).toLocaleString('en-IN')}
+                                  </span>
+                                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${statusBadge}`}>
+                                    {p.status}
+                                  </span>
+                                  {p.paymentMode && (
+                                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                                      {p.paymentMode}
+                                    </span>
+                                  )}
+                                  {p.accountName && (
+                                    <span className="text-[11px] text-slate-600 font-medium">{p.accountName}</span>
+                                  )}
+                                  {p.cashCollectorName && (
+                                    <span className="text-[11px] text-slate-600">Collector: {p.cashCollectorName}</span>
+                                  )}
+                                </div>
+                                <div className="text-[11px] text-slate-500 font-mono flex items-center gap-2">
+                                  {p.transactionReference && <span>Ref: {p.transactionReference}</span>}
+                                  {p.paymentDate && (
+                                    <span>{new Date(p.paymentDate).toLocaleDateString('en-IN')}</span>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="text-[11px] text-slate-700 bg-slate-50 border border-slate-100 rounded-lg px-2.5 py-1.5">
+                                <span className="font-semibold text-slate-800">Payment Remark: </span>
+                                <span className={remarkText ? 'text-slate-700' : 'text-slate-400 italic'}>
+                                  {remarkText || 'No remark filled'}
+                                </span>
+                              </div>
+
+                              <div className="text-[11px] text-emerald-900 bg-emerald-50/60 border border-emerald-200 rounded-lg px-2.5 py-1.5">
+                                <span className="font-semibold">Accounts Narration: </span>
+                                <span className={accountsNarration ? 'text-emerald-900' : 'text-emerald-700/70 italic'}>
+                                  {accountsNarration || 'No narration filled'}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })}
                     </div>
                   </div>
                 )}
+
+                {/* Attached Files Bifurcated by Document Category */}
+                {selectedDeal.documents?.length > 0 && (() => {
+                  const docs = selectedDeal.documents;
+                  const isDeliverableDoc = (d) =>
+                    d.documentType === 'FINAL_DELIVERABLE_CERTIFICATE' ||
+                    d.documentType === 'DELIVERABLE_CERTIFICATE' ||
+                    d.documentType === 'GOVT_FILING_CHALLAN' ||
+                    d.documentType === 'MCA_FORM';
+                  const isPaymentDoc = (d) => d.documentType === 'PAYMENT_PROOF';
+                  const isAgreementDoc = (d) =>
+                    d.documentType === 'LEGAL_AGREEMENT' || d.documentType === 'SERVICE_AGREEMENT';
+                  const isKycDoc = (d) =>
+                    d.documentType?.startsWith('KYC_') ||
+                    d.documentType === 'INCORPORATION_FORM' ||
+                    d.documentType === 'DIRECTOR_ID';
+
+                  const docCategories = [
+                    {
+                      key: 'deliverables',
+                      label: 'Deliverables & Certificates',
+                      items: docs.filter(isDeliverableDoc),
+                      boxClass: 'bg-emerald-50/50 border-emerald-200',
+                      headerClass: 'text-emerald-800',
+                      badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+                      iconClass: 'text-emerald-600',
+                    },
+                    {
+                      key: 'payments',
+                      label: 'Payment Proofs',
+                      items: docs.filter(isPaymentDoc),
+                      boxClass: 'bg-amber-50/50 border-amber-200',
+                      headerClass: 'text-amber-900',
+                      badgeClass: 'bg-amber-100 text-amber-800 border-amber-200',
+                      iconClass: 'text-amber-600',
+                    },
+                    {
+                      key: 'agreements',
+                      label: 'Agreements & Legal',
+                      items: docs.filter(isAgreementDoc),
+                      boxClass: 'bg-indigo-50/50 border-indigo-200',
+                      headerClass: 'text-indigo-900',
+                      badgeClass: 'bg-indigo-100 text-indigo-800 border-indigo-200',
+                      iconClass: 'text-indigo-600',
+                    },
+                    {
+                      key: 'kyc',
+                      label: 'KYC & Incorporation Docs',
+                      items: docs.filter(isKycDoc),
+                      boxClass: 'bg-sky-50/50 border-sky-200',
+                      headerClass: 'text-sky-900',
+                      badgeClass: 'bg-sky-100 text-sky-800 border-sky-200',
+                      iconClass: 'text-sky-600',
+                    },
+                    {
+                      key: 'other',
+                      label: 'Other Supporting Documents',
+                      items: docs.filter(
+                        (d) => !isDeliverableDoc(d) && !isPaymentDoc(d) && !isAgreementDoc(d) && !isKycDoc(d)
+                      ),
+                      boxClass: 'bg-slate-50/80 border-slate-200',
+                      headerClass: 'text-slate-700',
+                      badgeClass: 'bg-slate-200/70 text-slate-700 border-slate-300',
+                      iconClass: 'text-slate-500',
+                    },
+                  ].filter((cat) => cat.items.length > 0);
+
+                  return (
+                    <div className="space-y-2.5 pt-1">
+                      <span className="text-[10px] font-bold text-slate-500 uppercase block">
+                        Deal Files & Verification Documents ({docs.length})
+                      </span>
+                      <div className="space-y-2.5">
+                        {docCategories.map((cat) => (
+                          <div key={cat.key} className={`p-3 rounded-xl border space-y-2 ${cat.boxClass}`}>
+                            <div className="flex items-center justify-between">
+                              <span className={`text-[11px] font-bold uppercase tracking-wide flex items-center gap-1.5 ${cat.headerClass}`}>
+                                <FolderOpen className={`w-3.5 h-3.5 ${cat.iconClass}`} />
+                                {cat.label}
+                              </span>
+                              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${cat.badgeClass}`}>
+                                {cat.items.length}
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              {cat.items.map((doc) => (
+                                <div
+                                  key={doc.id}
+                                  className="p-2 bg-white border border-slate-200 rounded-lg flex items-center justify-between text-xs shadow-2xs"
+                                >
+                                  <div className="flex items-center space-x-2 truncate mr-2">
+                                    <FileText className={`w-3.5 h-3.5 flex-shrink-0 ${cat.iconClass}`} />
+                                    <span className="font-medium text-slate-800 truncate" title={doc.title || doc.fileName}>
+                                      {doc.title || doc.fileName}
+                                    </span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => handlePreviewDocument(doc.id)}
+                                    className="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[11px] font-medium flex items-center gap-1 transition shrink-0"
+                                  >
+                                    <Eye className="w-3 h-3" /> Preview
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* 2. LIVE OPERATIONS SERVICES & FILING MILESTONES (Real-Time Reflection) */}
@@ -899,20 +1051,9 @@ export default function RmWorkbench({ currentUser, onRefreshParent, onOpenDossie
                                 </span>
                               ) : (
                                 <span className="inline-flex items-center gap-1.5">
-                                  <span>Fee: <strong className="text-slate-900 font-bold">₹{Number(svc.serviceFee || 0).toLocaleString('en-IN')}</strong></span>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setEditingSvcId(svc.id);
-                                      setEditingSvcAmount(svc.serviceFee || 0);
-                                    }}
-                                    className="text-[10px] text-indigo-600 hover:text-indigo-800 font-bold underline cursor-pointer"
-                                  >
-                                    Edit Fee
-                                  </button>
+                                  
                                 </span>
                               )}
-                              <span>•</span>
                               <span>
                                 Assigned Specialist: <strong className="text-slate-700">{svc.assignedOpsUser?.fullName || 'In Operations Pool'}</strong>
                               </span>
@@ -939,252 +1080,11 @@ export default function RmWorkbench({ currentUser, onRefreshParent, onOpenDossie
                 </div>
               </div>
 
-              {/* 3. CLIENT COMMUNICATION DESK (FOR BOTH INCOMPLETE & COMPLETED SERVICES) */}
-              <div className="bg-white border border-slate-200 rounded-xl p-4.5 space-y-3.5 shadow-xs">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-2 border-b border-slate-200 gap-1.5">
-                  <div className="flex items-center gap-2">
-                    <MessageSquare className="w-4 h-4 text-cyan-600" />
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                      3. Client Communication Desk
-                    </h4>
-                  </div>
-                  <span className="text-[11px] font-semibold text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded border border-slate-200">
-                    Acquire Details, Update Progress & Deliver Filings
-                  </span>
-                </div>
-
-                <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-600 flex items-start gap-2.5">
-                  <ShieldCheck className="w-4 h-4 text-cyan-600 mt-0.5 flex-shrink-0" />
-                  <span className="leading-relaxed">
-                    <strong>RM Client Desk Guidelines:</strong> RM can communicate with the client for <strong>incomplete services</strong> to acquire missing documents/details or provide filing status updates, and for <strong>completed services</strong> to share final deliverables and acknowledgments.
-                  </span>
-                </div>
-
-                <div className="space-y-4 pt-1">
-                  {selectedDeal.services?.map((svc) => {
-                    const isCompleted = svc.status === 'COMPLETED';
-                    const isCopied = copiedServiceId === svc.id;
-                    const isSaving = savingCommServiceId === svc.id;
-                    const currentMode = commModes[svc.id] || (isCompleted ? 'COMPLETED' : 'ACQUIRE_DETAILS');
-                    const messageText = getActiveMessageText(svc);
-                    const cleanPhone = (selectedDeal.client?.phone || '').replace(/\D/g, '');
-                    const waUrl = `https://wa.me/91${cleanPhone}?text=${encodeURIComponent(messageText)}`;
-
-                    return (
-                      <div
-                        key={svc.id}
-                        className={`p-4 rounded-xl space-y-3 shadow-xs border transition ${
-                          isCompleted
-                            ? 'bg-emerald-50/30 border-2 border-emerald-300'
-                            : 'bg-white border border-slate-200 ring-1 ring-slate-100'
-                        }`}
-                      >
-                        {/* Service Communication Header */}
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <span
-                                className={`p-1 rounded ${
-                                  isCompleted
-                                    ? 'bg-emerald-100 text-emerald-700'
-                                    : 'bg-sky-100 text-sky-700'
-                                }`}
-                              >
-                                {isCompleted ? <Check className="w-3.5 h-3.5" /> : <Clock className="w-3.5 h-3.5" />}
-                              </span>
-                              <h5 className="text-sm font-bold text-slate-900">{svc.serviceName}</h5>
-                              <span
-                                className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
-                                  isCompleted
-                                    ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                                    : 'bg-sky-50 text-sky-800 border-sky-300'
-                                }`}
-                              >
-                                {isCompleted ? 'COMPLETED & READY FOR CLIENT' : `STATUS: ${svc.status}`}
-                              </span>
-                            </div>
-                            <div className="text-xs text-slate-600 mt-1 flex items-center gap-2 flex-wrap">
-                              {editingSvcId === svc.id ? (
-                                <span className="inline-flex items-center gap-1">
-                                  <span className="font-bold text-slate-700">Deal Amount: ₹</span>
-                                  <input
-                                    type="number"
-                                    min="0"
-                                    value={editingSvcAmount}
-                                    onChange={(e) => setEditingSvcAmount(e.target.value)}
-                                    onWheel={(e) => e.target.blur()}
-                                    className="w-24 bg-white border border-slate-300 rounded px-1.5 py-0.5 text-xs font-bold text-slate-900 focus:outline-none focus:border-slate-800"
-                                  />
-                                  <button
-                                    type="button"
-                                    onClick={() => handleSaveServiceDealAmount(svc.id, editingSvcAmount)}
-                                    className="px-2 py-0.5 bg-slate-900 hover:bg-slate-800 text-white rounded text-[10px] font-bold cursor-pointer"
-                                  >
-                                    Save
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setEditingSvcId(null)}
-                                    className="px-1.5 py-0.5 text-slate-500 hover:text-slate-800 text-[10px] cursor-pointer"
-                                  >
-                                    Cancel
-                                  </button>
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1.5">
-                                  <span>Deal Amount: <strong className="text-slate-900 font-bold">₹{Number(svc.serviceFee || 0).toLocaleString('en-IN')}</strong></span>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setEditingSvcId(svc.id);
-                                      setEditingSvcAmount(svc.serviceFee || 0);
-                                    }}
-                                    className="text-[10px] text-indigo-600 hover:text-indigo-800 font-bold underline cursor-pointer"
-                                  >
-                                    Edit
-                                  </button>
-                                </span>
-                              )}
-                              <span>•</span>
-                              {svc.govApplicationNumber ? (
-                                <>Govt Ref: <strong className="font-mono text-slate-800">{svc.govApplicationNumber}</strong> • </>
-                              ) : (
-                                <>Assigned: <strong className="text-slate-800">{svc.assignedOpsUser?.fullName || 'Operations Team'}</strong> • </>
-                              )}
-                              {isCompleted && svc.completedAt
-                                ? `Completed on ${new Date(svc.completedAt).toLocaleDateString('en-IN')}`
-                                : 'In Progress by Operations'}
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => handleCopyMessage(svc)}
-                              className="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 rounded-md border border-slate-300 text-xs font-semibold flex items-center gap-1.5 transition shadow-xs"
-                            >
-                              {isCopied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5 text-slate-500" />}
-                              <span>{isCopied ? 'Copied!' : 'Copy Message'}</span>
-                            </button>
-
-                            <a
-                              href={waUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md text-xs font-semibold flex items-center gap-1.5 transition shadow-xs"
-                            >
-                              <Send className="w-3.5 h-3.5" />
-                              <span>Send via WhatsApp</span>
-                            </a>
-                          </div>
-                        </div>
-
-                        {/* Communication Intent Switcher for Incomplete Services */}
-                        {!isCompleted && (
-                          <div className="flex items-center gap-2 text-xs pt-1 border-t border-slate-100">
-                            <span className="font-semibold text-slate-500 text-[11px] uppercase tracking-wider">
-                              Communication Intent:
-                            </span>
-                            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setCommModes((prev) => ({ ...prev, [svc.id]: 'ACQUIRE_DETAILS' }));
-                                  setCustomMessages((prev) => {
-                                    const copy = { ...prev };
-                                    delete copy[svc.id];
-                                    return copy;
-                                  });
-                                }}
-                                className={`px-2.5 py-1 text-xs font-medium rounded-md transition ${
-                                  currentMode === 'ACQUIRE_DETAILS'
-                                    ? 'bg-white text-slate-900 shadow-xs font-semibold'
-                                    : 'text-slate-600 hover:text-slate-900'
-                                }`}
-                              >
-                                Acquire Details / Docs
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setCommModes((prev) => ({ ...prev, [svc.id]: 'STATUS_UPDATE' }));
-                                  setCustomMessages((prev) => {
-                                    const copy = { ...prev };
-                                    delete copy[svc.id];
-                                    return copy;
-                                  });
-                                }}
-                                className={`px-2.5 py-1 text-xs font-medium rounded-md transition ${
-                                  currentMode === 'STATUS_UPDATE'
-                                    ? 'bg-white text-slate-900 shadow-xs font-semibold'
-                                    : 'text-slate-600 hover:text-slate-900'
-                                }`}
-                              >
-                                Progress Status Update
-                              </button>
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Editable Message Box */}
-                        <div>
-                          <div className="flex items-center justify-between text-[11px] text-slate-500 mb-1">
-                            <span className="font-medium">
-                              Client Message Draft ({isCompleted ? 'Completion Announcement' : currentMode === 'ACQUIRE_DETAILS' ? 'Detail Acquisition Template' : 'Milestone Progress Update'}):
-                            </span>
-                            {customMessages[svc.id] !== undefined && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setCustomMessages((prev) => {
-                                    const copy = { ...prev };
-                                    delete copy[svc.id];
-                                    return copy;
-                                  });
-                                }}
-                                className="text-slate-500 hover:text-slate-800 underline text-[10px]"
-                              >
-                                Reset to Default Template
-                              </button>
-                            )}
-                          </div>
-                          <textarea
-                            rows={5}
-                            value={messageText}
-                            onChange={(e) => setCustomMessages((prev) => ({ ...prev, [svc.id]: e.target.value }))}
-                            className="w-full bg-slate-50/70 border border-slate-300 rounded-lg p-2.5 text-xs font-mono text-slate-800 focus:outline-none focus:border-slate-800 focus:bg-white leading-relaxed"
-                          />
-                        </div>
-
-                        {/* Quick RM Communication Log */}
-                        <div className="flex flex-col sm:flex-row items-center gap-2 pt-1 border-t border-slate-100">
-                          <input
-                            type="text"
-                            placeholder="Record client communication note in CRM (e.g. Requested utility bill via WhatsApp; client confirmed sending by evening)..."
-                            value={commNotes[svc.id] || ''}
-                            onChange={(e) => setCommNotes({ ...commNotes, [svc.id]: e.target.value })}
-                            className="flex-1 bg-white border border-slate-300 rounded-lg px-3 py-1.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-slate-800"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => handleRecordCommunication(svc)}
-                            disabled={isSaving}
-                            className="w-full sm:w-auto px-4 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold transition disabled:opacity-50 whitespace-nowrap shadow-xs"
-                          >
-                            {isSaving ? 'Saving...' : 'Log Note'}
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* 4. WORKFLOW CLOSURE GATE & RECURRING RENEWALS (ENABLED ONLY WHEN ALL SERVICES ARE COMPLETED) */}
+              {/* 3. WORKFLOW CLOSURE GATE & RECURRING RENEWALS (ENABLED ONLY WHEN ALL SERVICES ARE COMPLETED) */}
               <div className="bg-white border border-slate-200 rounded-xl p-4.5 space-y-4 shadow-xs">
                 <div className="flex items-center justify-between pb-2 border-b border-slate-200">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
-                    <Briefcase className="w-4 h-4 text-purple-600" /> 4. Final Handover & Recurring Compliance Gate
+                    <Briefcase className="w-4 h-4 text-purple-600" /> 3. Final Handover & Recurring Compliance Gate
                   </h4>
                   <span className="text-[11px] text-slate-500">Stage 09 Closure Gate</span>
                 </div>
@@ -1232,90 +1132,12 @@ export default function RmWorkbench({ currentUser, onRefreshParent, onOpenDossie
                       </div>
                     </div>
 
-                    {/* Recurring Compliance Renewal Scheduler */}
-                    <div className="bg-slate-50/70 border border-slate-200 rounded-xl p-3.5 space-y-3 text-xs">
-                      <div className="flex items-center justify-between">
-                        <div className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
-                          <Calendar className="w-4 h-4 text-slate-500" /> Annual Renewals & Recurring Compliance Pool
-                        </div>
-                      </div>
-
-                      {/* Quick Add Presets */}
-                      <div className="flex flex-wrap gap-2 pt-1">
-                        <span className="text-xs text-slate-600 font-semibold self-center">Presets:</span>
-                        {DEFAULT_RENEWAL_TEMPLATES.map((tmpl, idx) => (
-                          <button
-                            key={idx}
-                            type="button"
-                            onClick={() => handleAddRenewal(tmpl)}
-                            className="text-xs px-2.5 py-1 rounded-md bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 font-medium flex items-center gap-1.5 transition shadow-xs"
-                          >
-                            <Plus className="w-3 h-3 text-slate-500" /> {tmpl.name.split(' ')[0]} {tmpl.name.split(' ')[1]}
-                          </button>
-                        ))}
-                      </div>
-
-                      {/* Scheduled Renewals List */}
-                      <div className="space-y-2 pt-1">
-                        {renewals.map((r, index) => (
-                          <div
-                            key={index}
-                            className="p-3 bg-white border border-slate-200 rounded-lg grid grid-cols-1 sm:grid-cols-12 gap-3 items-center text-xs"
-                          >
-                            <div className="sm:col-span-5 font-semibold text-slate-900">
-                              {r.serviceName}
-                              <div className="text-xs text-slate-500 font-normal mt-0.5">{r.notes}</div>
-                            </div>
-
-                            <div className="sm:col-span-3 text-slate-700">
-                              <span className="text-[11px] block text-slate-500 font-medium mb-1">Statutory Due Date</span>
-                              <input
-                                type="date"
-                                value={r.dueDate}
-                                onChange={(e) => {
-                                  const updated = [...renewals];
-                                  updated[index].dueDate = e.target.value;
-                                  setRenewals(updated);
-                                }}
-                                className="w-full bg-white border border-slate-300 rounded px-2.5 py-1 text-xs text-slate-800 focus:outline-none focus:border-slate-800"
-                              />
-                            </div>
-
-                            <div className="sm:col-span-3 text-slate-700">
-                              <span className="text-[11px] block text-slate-500 font-medium mb-1">Reminder Date</span>
-                              <input
-                                type="date"
-                                value={r.remindAt}
-                                onChange={(e) => {
-                                  const updated = [...renewals];
-                                  updated[index].remindAt = e.target.value;
-                                  setRenewals(updated);
-                                }}
-                                className="w-full bg-white border border-slate-300 rounded px-2.5 py-1 text-xs text-slate-800 focus:outline-none focus:border-slate-800"
-                              />
-                            </div>
-
-                            <div className="sm:col-span-1 text-right">
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveRenewal(index)}
-                                className="text-rose-600 hover:text-rose-700 p-1.5"
-                                title="Remove Reminder"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
                     {/* Stage 09 Handover Action Button */}
                     <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 border-t border-slate-200">
                       <div>
                         <div className="font-bold text-slate-900 text-xs">Stage 09: Complete Handover & Close CRM Workflow</div>
                         <div className="text-xs text-slate-500 mt-0.5">
-                          Enrolls client into annual compliance retention and completes onboarding.
+                          Completes client handover and closes the CRM workflow.
                         </div>
                       </div>
 

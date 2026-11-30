@@ -29,6 +29,8 @@ import {
   Building2,
   Briefcase,
   ShieldCheck,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 
 export default function App() {
@@ -83,6 +85,7 @@ export default function App() {
 
   // Login form state (if logged out)
   const [loginForm, setLoginForm] = useState({ email: '', password: '' });
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [loginError, setLoginError] = useState(null);
   const [loginLoading, setLoginLoading] = useState(false);
 
@@ -400,14 +403,25 @@ export default function App() {
 
             <div>
               <label className="text-slate-600 font-medium block mb-1">Password</label>
-              <input
-                type="password"
-                value={loginForm.password}
-                onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })}
-                placeholder="Enter password"
-                className="w-full bg-white border border-slate-300 rounded-lg p-2.5 text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-slate-800"
-                required
-              />
+              <div className="relative">
+                <input
+                  type={showLoginPassword ? 'text' : 'password'}
+                  value={loginForm.password}
+                  onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })}
+                  placeholder="Enter password"
+                  className="w-full bg-white border border-slate-300 rounded-lg p-2.5 pr-16 text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-slate-800"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowLoginPassword((prev) => !prev)}
+                  aria-label={showLoginPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-semibold text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition cursor-pointer"
+                >
+                  {showLoginPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  <span>{showLoginPassword ? 'Hide' : 'Show'}</span>
+                </button>
+              </div>
             </div>
 
             <button

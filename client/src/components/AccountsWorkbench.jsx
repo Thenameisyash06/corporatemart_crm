@@ -92,7 +92,7 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
 
   useEffect(() => {
     if (selectedDeal) {
-      setTransactionRemark(selectedDeal.remarks || selectedDeal.payments?.[0]?.remarks || '');
+      setTransactionRemark(selectedDeal.payments?.[0]?.narration || '');
       setPanInput(selectedDeal.client?.panNumber || '');
       setIsEditingPan(false);
     }
@@ -493,7 +493,7 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
                   <div className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
                     <MessageSquare className="w-4 h-4 text-brand-600" /> Narration
                   </div>
-                  {selectedDeal.remarks && (
+                  {selectedDeal.payments?.[0]?.narration && (
                     <span className="text-[11px] px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-medium">
                       Logged on Deal
                     </span>

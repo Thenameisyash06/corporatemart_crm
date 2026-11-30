@@ -4521,9 +4521,9 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
       {/* 6. RECORD FOLLOW-UP STATUS MODAL (FROZEN AUDIT TRAIL) */}
       {followUpModalLead && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 animate-in fade-in duration-150">
-          <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden">
+          <div className="bg-white rounded-2xl max-w-md w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
             {/* Modal Header */}
-            <div className="bg-slate-900 text-white p-4 flex items-center justify-between">
+            <div className="bg-slate-900 text-white p-4 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2.5">
                 <span className="p-2 rounded-xl bg-indigo-600/30 text-indigo-300 border border-indigo-400/30">
                   <Clock className="w-5 h-5 text-indigo-400" />
@@ -4543,7 +4543,7 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
             </div>
 
             {/* Modal Form */}
-            <form onSubmit={handleSaveFollowUp} className="p-5 space-y-4">
+            <form onSubmit={handleSaveFollowUp} className="p-5 space-y-4 overflow-y-auto flex-1">
               <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-900 flex items-start gap-2">
                 <Lock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                 <div>

@@ -286,6 +286,7 @@ model Payment {
   cashCollectorName    String?       // Full name of person who received cash (for CASH mode)
   status               PaymentStatus @default(PENDING_VERIFICATION)
   remarks              String?       // Payment remarks / notes from BDM or payer
+  narration            String?       // Accounts bank statement / transaction narration
   
   verifiedById         String?
   verifiedBy           User?         @relation("AccountsVerifiedPayments", fields: [verifiedById], references: [id])

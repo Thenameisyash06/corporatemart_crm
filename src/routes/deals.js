@@ -62,10 +62,13 @@ async function resolveOpsUserId(input) {
   }
 
   const mockMap = {
-    'mock-priya-sharma': { email: 'priya.sharma@corporatemart.com', name: 'Priya Sharma (ROC & Incorporation Specialist)' },
-    'mock-amit-patel': { email: 'amit.patel@corporatemart.com', name: 'Amit Patel (Financial & Pitch Specialist)' },
-    'mock-rahul-nair': { email: 'rahul.nair@corporatemart.com', name: 'Rahul Nair (Tech Lead & Full Stack)' },
-    'mock-siddharth-rawat': { email: 'siddharth.rawat@corporatemart.com', name: 'Siddharth Rawat (GeM & Tender Specialist)' },
+    'mock-ronak-donga': { email: 'ronak.donga@corporatemart.com', name: 'RONAK DONGA', phone: '7041728693', passwordHash: 'Ronak@8693' },
+    'mock-pruthvi-thakor': { email: 'pruthvi.thakor@corporatemart.com', name: 'PRUTHVI THAKOR', phone: '7041867095', passwordHash: 'Pruthvi@7095' },
+    'mock-kinjal-pandya': { email: 'kinjal.pandya@corporatemart.com', name: 'Kinjal Pandya', phone: '7041583548', passwordHash: 'Kinjal@3548' },
+    'mock-shugufi-khan': { email: 'shugufi.khan@corporatemart.com', name: 'Shugufi Khan', phone: '9315511684', passwordHash: 'Shugufi@1684' },
+    'mock-mohammad-adil': { email: 'mohammad.adil@corporatemart.com', name: 'Mohammad Adil', phone: '8595944362', passwordHash: 'Adil@4362' },
+    'mock-yash-dubey': { email: 'yash.dubey@corporatemart.com', name: 'Yash Dubey', phone: '9516449229', passwordHash: 'Yash@9229' },
+    'mock-karmrajsinh-vaghela': { email: 'karmrajsinh.vaghela@corporatemart.com', name: 'Karmrajsinh Vaghela', phone: '9662659793', passwordHash: 'Karmraj@9793' },
   };
 
   if (mockMap[input]) {
@@ -77,8 +80,8 @@ async function resolveOpsUserId(input) {
           email: spec.email,
           fullName: spec.name,
           role: 'OPERATIONS',
-          passwordHash: 'ops123',
-          phone: '+919876543220',
+          passwordHash: spec.passwordHash,
+          phone: spec.phone || null,
         },
       });
     }
@@ -152,6 +155,66 @@ async function recordAuditLog({ dealId, userId, action, fromStage, toStage, rema
   } catch (err) {
     console.error('Failed to write audit log:', err);
   }
+}
+
+// -----------------------------------------------------------------------------
+// Helpers: Deliverable check & automatic stage sync on service completion
+// -----------------------------------------------------------------------------
+function hasDeliverableDocument(documents = []) {
+  return (documents || []).some(
+    (d) =>
+      d.documentType === 'FINAL_DELIVERABLE_CERTIFICATE' ||
+      d.documentType === 'DELIVERABLE_CERTIFICATE' ||
+      (d.title && d.title.toLowerCase().includes('deliverable')) ||
+      (d.title && d.title.toLowerCase().includes('certificate'))
+  );
+}
+
+async function syncCompletedDealStage(deal, userId = null) {
+  if (!deal || deal.stage !== 'STAGE_06_OPERATIONS_PROCESSING') return deal;
+  if (!deal.services || deal.services.length === 0) return deal;
+
+  const allServicesCompleted = deal.services.every((s) => s.status === 'COMPLETED');
+  if (!allServicesCompleted || !hasDeliverableDocument(deal.documents)) return deal;
+
+  const hasPendingBalance = parseFloat(deal.pendingAmount || 0) > 0;
+  const targetStage = hasPendingBalance ? 'STAGE_07_SERVICE_COMPLETED' : 'STAGE_08_FINAL_DOCS_DELIVERED';
+  const updateFields = {
+    stage: targetStage,
+    serviceCompletedAt: deal.serviceCompletedAt || new Date(),
+  };
+  if (!hasPendingBalance) {
+    updateFields.finalDocsDeliveredAt = deal.finalDocsDeliveredAt || new Date();
+    updateFields.finalDeliveryProof =
+      deal.finalDeliveryProof || 'Deliverables submitted and dispatched upon service completion.';
+  }
+
+  const updated = await prisma.deal.update({
+    where: { id: deal.id },
+    data: updateFields,
+  });
+
+  deal.stage = updated.stage;
+  deal.serviceCompletedAt = updated.serviceCompletedAt;
+  deal.finalDocsDeliveredAt = updated.finalDocsDeliveredAt;
+  deal.finalDeliveryProof = updated.finalDeliveryProof;
+
+  if (userId) {
+    await recordAuditLog({
+      dealId: deal.id,
+      userId,
+      action: targetStage === 'STAGE_08_FINAL_DOCS_DELIVERED' ? 'FINAL_DOCS_DELIVERED' : 'SERVICE_COMPLETED',
+      fromStage: 'STAGE_06_OPERATIONS_PROCESSING',
+      toStage: targetStage,
+      remarks:
+        targetStage === 'STAGE_08_FINAL_DOCS_DELIVERED'
+          ? 'All services completed and deliverable certificate submitted. Deal automatically marked Completed & Delivered.'
+          : 'All services completed and deliverable certificate submitted. Pending balance clearance before final delivery.',
+      skipNotification: true,
+    });
+  }
+
+  return deal;
 }
 
 // -----------------------------------------------------------------------------
@@ -303,6 +366,12 @@ router.get('/', authenticateToken, async (req, res) => {
 
     const totalPages = isAll ? 1 : Math.max(1, Math.ceil(total / (limit || 20)));
 
+    await Promise.all(
+      deals
+        .filter((d) => d.stage === 'STAGE_06_OPERATIONS_PROCESSING')
+        .map((d) => syncCompletedDealStage(d, req.user?.id))
+    );
+
     deals.forEach(formatDealDocuments);
 
     return res.json({
@@ -397,6 +466,7 @@ router.get('/:id', authenticateToken, async (req, res) => {
       }
     }
 
+    await syncCompletedDealStage(deal, req.user?.id);
     formatDealDocuments(deal);
     return res.json({ deal });
   } catch (error) {
@@ -954,7 +1024,7 @@ router.post('/:id/accounts-verify', authenticateToken, requireRoles('ACCOUNTS', 
     if (action === 'APPROVE') {
       const dealRemarkUpdate = transactionRemark && transactionRemark.trim() ? transactionRemark.trim() : undefined;
 
-      // Mark payments verified & move to Legal
+      // Mark payments verified & move to Legal (preserve BDM payment remarks; store Accounts narration in narration)
       await prisma.$transaction([
         prisma.payment.updateMany({
           where: { dealId: deal.id },
@@ -963,7 +1033,7 @@ router.post('/:id/accounts-verify', authenticateToken, requireRoles('ACCOUNTS', 
             verifiedById: req.user.id,
             verifiedAt: new Date(),
             verificationNotes: notes || 'Verified by Accounts.',
-            ...(dealRemarkUpdate ? { remarks: dealRemarkUpdate } : {}),
+            ...(dealRemarkUpdate ? { narration: dealRemarkUpdate } : {}),
           },
         }),
         prisma.deal.update({
@@ -1066,28 +1136,24 @@ router.patch('/:id/transaction-remark', authenticateToken, requireRoles('ACCOUNT
 
     const trimmed = (transactionRemark || '').trim();
 
-    // Update deal remarks
-    const updated = await prisma.deal.update({
-      where: { id: deal.id },
-      data: {
-        remarks: trimmed || null,
-      },
-      include: {
-        client: true,
-        payments: true,
-        documents: true,
-      },
-    });
-
-    // Also sync to initial payment tranche remarks if available
+    // Save Accounts narration in payment.narration without overwriting BDM payment remarks or verificationNotes
     if (deal.payments.length > 0) {
-      await prisma.payment.update({
-        where: { id: deal.payments[0].id },
+      await prisma.payment.updateMany({
+        where: { dealId: deal.id },
         data: {
-          remarks: trimmed || null,
+          narration: trimmed || null,
         },
       });
     }
+
+    const updated = await prisma.deal.findUnique({
+      where: { id: deal.id },
+      include: {
+        client: true,
+        payments: { orderBy: { trancheNumber: 'asc' } },
+        documents: true,
+      },
+    });
 
     await recordAuditLog({
       dealId: deal.id,
@@ -1736,15 +1802,7 @@ router.patch('/:id/services/:serviceId', authenticateToken, requireRoles('OPERAT
 
       // Requirement: Deliverable must be submitted before service can be marked as COMPLETED
       const dealDocuments = parentDeal?.documents || [];
-      const hasDeliverable = dealDocuments.some(
-        (d) =>
-          d.documentType === 'FINAL_DELIVERABLE_CERTIFICATE' ||
-          d.documentType === 'DELIVERABLE_CERTIFICATE' ||
-          (d.title && d.title.toLowerCase().includes('deliverable')) ||
-          (d.title && d.title.toLowerCase().includes('certificate'))
-      );
-
-      if (!hasDeliverable) {
+      if (!hasDeliverableDocument(dealDocuments)) {
         return res.status(400).json({
           error: `Service cannot be marked as COMPLETED because no filing deliverable or certificate has been submitted yet. Please upload and submit the filing deliverable certificate before completing this service.`,
         });
@@ -1828,6 +1886,14 @@ router.patch('/:id/services/:serviceId', authenticateToken, requireRoles('OPERAT
       remarks: `Service "${updatedService.serviceName}" updated.${updateData.status ? ` Status: ${updatedService.status}.` : ''}${feeMsg}`,
     });
 
+    if (updateData.status === 'COMPLETED') {
+      const dealForSync = await prisma.deal.findUnique({
+        where: { id: req.params.id },
+        include: { services: true, documents: true },
+      });
+      await syncCompletedDealStage(dealForSync, req.user.id);
+    }
+
     return res.json({ message: 'Service updated.', service: updatedService, totalAmount: newDealTotal });
   } catch (error) {
     console.error('Service update error:', error);
@@ -1894,6 +1960,14 @@ router.post('/:id/service-complete', authenticateToken, requireRoles('OPERATIONS
       return res.status(404).json({ error: 'Deal not found.' });
     }
 
+    if (
+      deal.stage === 'STAGE_07_SERVICE_COMPLETED' ||
+      deal.stage === 'STAGE_08_FINAL_DOCS_DELIVERED' ||
+      deal.stage === 'STAGE_09_CLIENT_HANDOVER'
+    ) {
+      return res.json({ message: 'Service already marked as completed.', deal });
+    }
+
     // Check if ALL individual services are COMPLETED
     const incompleteServices = (deal.services || []).filter((s) => s.status !== 'COMPLETED');
     if (incompleteServices.length > 0) {
@@ -1947,6 +2021,10 @@ router.post('/:id/final-delivery', authenticateToken, requireRoles('OPERATIONS',
 
     if (!deal) {
       return res.status(404).json({ error: 'Deal not found.' });
+    }
+
+    if (deal.stage === 'STAGE_08_FINAL_DOCS_DELIVERED' || deal.stage === 'STAGE_09_CLIENT_HANDOVER') {
+      return res.json({ message: 'Deliverables already marked as delivered to client.', deal });
     }
 
     // Part-Payment Safeguard: If balance is pending, prevent dispatch unless overridden
