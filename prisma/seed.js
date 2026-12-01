@@ -84,7 +84,7 @@ async function main() {
       passwordHash: 'OpsMgr@901',
       fullName: 'Operation Manager',
       role: 'OPERATIONS',
-      phone: null,
+      phone: '7041554148',
     },
     {
       email: 'ronak.donga@corporatemart.com',
@@ -138,7 +138,7 @@ async function main() {
     {
       email: 'rm@corporatemart.com',
       passwordHash: 'rm123',
-      fullName: 'Sneha Patel (Relationship Manager)',
+      fullName: 'Kishan Patel',
       role: 'RM',
       phone: '+919876543215',
     },
