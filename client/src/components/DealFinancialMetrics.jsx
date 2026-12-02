@@ -7,7 +7,11 @@ export const RECEIVING_ACCOUNTS = [
   'Tendermart private limited',
 ];
 
-export const calculateGst = (val) => {
+export const isNonGstAccount = (accountName) =>
+  String(accountName || '').trim().toLowerCase() === 'tendermart private limited';
+
+export const calculateGst = (val, accountName = null) => {
+  if (isNonGstAccount(accountName)) return 0;
   const num = parseFloat(val) || 0;
   return Math.round(num * 0.18);
 };
@@ -27,6 +31,12 @@ export default function DealFinancialMetrics({
   const numDeal = Math.round(parseFloat(dealAmount) || 0);
   const numReceived = Math.round(parseFloat(receivedAmount) || 0);
   const numPending = Math.round(parseFloat(pendingAmount) || 0);
+  const nonGst = isNonGstAccount(receivingAccount);
+  const effectiveGst = nonGst
+    ? 0
+    : gstAmount !== null && gstAmount !== undefined
+      ? Number(gstAmount)
+      : calculateGst(numDeal);
 
   return (
     <div className={`space-y-3 ${className}`}>
@@ -37,8 +47,8 @@ export default function DealFinancialMetrics({
             <span>Receiving Account:</span>
             <strong className="text-slate-900 font-semibold">{receivingAccount}</strong>
           </div>
-          <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-white text-slate-700 border border-slate-200">
-            Designated Account
+          <span className={`text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded border ${nonGst ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-white text-slate-700 border-slate-200'}`}>
+            {nonGst ? 'Non-GST Account' : 'Designated Account'}
           </span>
         </div>
       )}
@@ -65,9 +75,9 @@ export default function DealFinancialMetrics({
             ₹{numDeal.toLocaleString('en-IN')}
           </div>
           <div className="mt-1.5 pt-1.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-600">
-            <span>{gstAmount !== null && gstAmount !== undefined ? 'GST (18% incl.):' : 'GST (18%):'}</span>
+            <span>{nonGst ? 'GST (Non-GST):' : gstAmount !== null && gstAmount !== undefined ? 'GST (18% incl.):' : 'GST (18%):'}</span>
             <span className="font-semibold text-slate-800 font-mono">
-              ₹{(gstAmount !== null && gstAmount !== undefined ? Number(gstAmount) : calculateGst(numDeal)).toLocaleString('en-IN')}
+              ₹{effectiveGst.toLocaleString('en-IN')}
             </span>
           </div>
         </div>

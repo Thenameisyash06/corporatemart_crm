@@ -275,6 +275,8 @@ const SCHEMES_API_URL =
 const SCHEMES_CACHE_TTL_MS = 2 * 60 * 1000;
 let schemesCache = { data: null, expiresAt: 0 };
 
+const EXTRA_FUNDING_SCHEMES = ['ATOM FUND', 'VIKSIT GUJRAT'];
+
 function extractSchemeNames(payload) {
   let rawList = [];
   if (Array.isArray(payload)) rawList = payload;
@@ -285,7 +287,7 @@ function extractSchemeNames(payload) {
 
   const seen = new Set();
   const names = [];
-  for (const item of rawList) {
+  for (const item of [...rawList, ...EXTRA_FUNDING_SCHEMES]) {
     const rawName =
       typeof item === 'string'
         ? item
@@ -685,7 +687,9 @@ router.post('/', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, re
           serviceName: s.serviceName ? s.serviceName.trim().toUpperCase() : s.serviceName,
           standardAmount: s.standardAmount ? parseFloat(s.standardAmount) : null,
           serviceFee: parseFloat(s.serviceFee || s.dealAmount) || 0,
-          govtFee: s.gstAmount !== undefined ? parseFloat(s.gstAmount) : (s.govtFee ? parseFloat(s.govtFee) : null),
+          govtFee: selectedAccount.trim().toLowerCase() === 'tendermart private limited'
+            ? 0
+            : (s.gstAmount !== undefined ? parseFloat(s.gstAmount) : (s.govtFee ? parseFloat(s.govtFee) : null)),
           status: 'PENDING',
         })),
       });
@@ -906,7 +910,9 @@ router.put('/:id', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, 
           serviceName: s.serviceName ? s.serviceName.trim().toUpperCase() : s.serviceName,
           standardAmount: s.standardAmount ? parseFloat(s.standardAmount) : null,
           serviceFee: parseFloat(s.serviceFee || s.dealAmount) || 0,
-          govtFee: s.gstAmount !== undefined ? parseFloat(s.gstAmount) : (s.govtFee ? parseFloat(s.govtFee) : null),
+          govtFee: selectedAccount.trim().toLowerCase() === 'tendermart private limited'
+            ? 0
+            : (s.gstAmount !== undefined ? parseFloat(s.gstAmount) : (s.govtFee ? parseFloat(s.govtFee) : null)),
           status: 'PENDING',
         })),
       });
@@ -1659,17 +1665,6 @@ router.post('/:id/legal-verify', authenticateToken, requireRoles('LEGAL', 'ADMIN
     }
 
     if (action === 'APPROVE') {
-      const hasAgreement = Boolean(
-        deal.legalAgreementUrl ||
-        (deal.documents && deal.documents.some((d) => d.documentType === 'LEGAL_AGREEMENT'))
-      );
-
-      if (!hasAgreement) {
-        return res.status(400).json({
-          error: 'Please upload the finalized Legal Service Agreement before completing legal clearance and proceeding to Operations.',
-        });
-      }
-
       await prisma.deal.update({
         where: { id: deal.id },
         data: {

@@ -193,14 +193,6 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
       }
 
       const hasAgreement = Boolean(legalAgreementDoc || selectedDeal.legalAgreementUrl || agreementFile);
-      if (!hasAgreement) {
-        setFeedback({
-          type: 'error',
-          message: 'Please attach the finalized Legal Service Agreement before completing legal clearance and proceeding to Operations.',
-        });
-        setActionLoading(false);
-        return;
-      }
 
       await api.post(`/deals/${selectedDeal.id}/legal-verify`, {
         action: 'APPROVE',
@@ -208,7 +200,9 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
       });
       setFeedback({
         type: 'success',
-        message: `Deal ${selectedDeal.dealCode} cleared and forwarded to Operations! Official agreement email dispatched to ${selectedDeal.client?.email || 'client'}.`,
+        message: hasAgreement
+          ? `Deal ${selectedDeal.dealCode} cleared and forwarded to Operations! Official agreement email dispatched to ${selectedDeal.client?.email || 'client'}.`
+          : `Deal ${selectedDeal.dealCode} cleared and forwarded to Operations!`,
       });
       await fetchLegalQueue();
       onRefreshParent();
@@ -871,15 +865,15 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
               <div className="bg-slate-50/70 border border-slate-200 rounded-xl p-4.5 space-y-3.5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
-                    <FileText className="w-4 h-4 text-brand-600" /> 5. Legal Service Agreement (Client Handover Document)
+                    <FileText className="w-4 h-4 text-brand-600" /> 5. Legal Service Agreement (Optional)
                   </div>
                   {legalAgreementDoc || selectedDeal.legalAgreementUrl ? (
                     <span className="px-2.5 py-0.5 rounded-full font-semibold border bg-emerald-50 text-emerald-800 border-emerald-200 text-xs flex items-center gap-1">
                       <Check className="w-3 h-3" /> Agreement Stored in Vault
                     </span>
                   ) : (
-                    <span className="px-2.5 py-0.5 rounded-full font-semibold border bg-amber-50 text-amber-800 border-amber-200 text-xs flex items-center gap-1">
-                      <Clock className="w-3 h-3" /> Agreement Pending Upload
+                    <span className="px-2.5 py-0.5 rounded-full font-semibold border bg-slate-100 text-slate-600 border-slate-200 text-xs flex items-center gap-1">
+                      <Clock className="w-3 h-3" /> Optional — Not Uploaded
                     </span>
                   )}
                 </div>
@@ -1044,8 +1038,8 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
                           <Check className="w-3 h-3" /> Agreement Attached
                         </span>
                       ) : (
-                        <span className="text-amber-700 font-semibold flex items-center gap-0.5">
-                          <Clock className="w-3 h-3" /> Agreement Pending
+                        <span className="text-slate-500 font-medium flex items-center gap-0.5">
+                          <Clock className="w-3 h-3" /> Agreement Optional
                         </span>
                       )}
                     </span>

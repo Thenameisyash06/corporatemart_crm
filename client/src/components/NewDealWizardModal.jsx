@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import api from '../lib/api';
 import { toast } from '../context/ToastContext';
-import DealFinancialMetrics, { RECEIVING_ACCOUNTS } from './DealFinancialMetrics';
+import DealFinancialMetrics, { RECEIVING_ACCOUNTS, isNonGstAccount, calculateGst } from './DealFinancialMetrics';
 import CountryCodePhoneInput from './CountryCodePhoneInput';
 
 import { CORPORATEMART_SERVICES_CATALOG, SERVICES_BY_CATEGORY } from '../constants/servicesCatalog';
@@ -335,16 +335,19 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
     (sum, s) => sum + (parseFloat(s.dealAmount !== undefined ? s.dealAmount : s.serviceFee) || 0),
     0
   );
-  const totalGst = form.services.reduce(
-    (sum, s) =>
-      sum +
-      (parseFloat(
-        s.gstAmount !== undefined
-          ? s.gstAmount
-          : Math.round((parseFloat(s.dealAmount !== undefined ? s.dealAmount : s.serviceFee) || 0) * 0.18)
-      ) || 0),
-    0
-  );
+  const nonGstAccount = isNonGstAccount(form.accountName);
+  const totalGst = nonGstAccount
+    ? 0
+    : form.services.reduce(
+        (sum, s) =>
+          sum +
+          (parseFloat(
+            s.gstAmount !== undefined
+              ? s.gstAmount
+              : Math.round((parseFloat(s.dealAmount !== undefined ? s.dealAmount : s.serviceFee) || 0) * 0.18)
+          ) || 0),
+        0
+      );
 
   const handleDirectorChange = (index, field, value) => {
     const updated = [...form.directors];
@@ -365,14 +368,14 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
     setForm({ ...form, directors: updated });
   };
 
-  const calculateTotals = (servicesList) => {
+  const calculateTotals = (servicesList, accountName = form.accountName) => {
     let std = 0;
     let totDeal = 0;
     let totGst = 0;
     servicesList.forEach((s) => {
       const stdVal = parseFloat(s.standardAmount) || 0;
       const dealVal = parseFloat(s.dealAmount !== undefined ? s.dealAmount : s.serviceFee) || 0;
-      const gstVal = Math.round(dealVal * 0.18);
+      const gstVal = calculateGst(dealVal, accountName);
       std += stdVal;
       totDeal += dealVal;
       totGst += gstVal;
@@ -381,10 +384,31 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
     return { std: String(std), tot: String(tot), totDeal: String(totDeal), totGst: String(totGst) };
   };
 
+  const handleAccountNameChange = (newAccountName) => {
+    setForm((prev) => {
+      const updatedServices = prev.services.map((s) => {
+        const dealVal = parseFloat(s.dealAmount !== undefined ? s.dealAmount : s.serviceFee) || 0;
+        return {
+          ...s,
+          gstAmount: calculateGst(dealVal, newAccountName),
+        };
+      });
+      const { std, tot } = calculateTotals(updatedServices, newAccountName);
+      return {
+        ...prev,
+        accountName: newAccountName,
+        services: updatedServices,
+        standardAmount: std,
+        totalAmount: tot,
+        amountReceived: clampAmountReceived(prev.amountReceived, tot),
+      };
+    });
+  };
+
   const addService = () => {
     const catalogItem = DEFAULT_SERVICES[form.services.length % DEFAULT_SERVICES.length] || DEFAULT_SERVICES[0];
     const stdVal = parseFloat(catalogItem.standardAmount) || 0;
-    const gstVal = Math.round(stdVal * 0.18);
+    const gstVal = calculateGst(stdVal, form.accountName);
     const newServices = [
       ...form.services,
       {
@@ -394,7 +418,7 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
         gstAmount: gstVal,
       },
     ];
-    const { std, tot } = calculateTotals(newServices);
+    const { std, tot } = calculateTotals(newServices, form.accountName);
     setForm({
       ...form,
       services: newServices,
@@ -431,7 +455,7 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
     const updated = [...form.services];
     updated[index].serviceName = serviceName;
     const trimmed = serviceName.trim().toLowerCase();
-    const catalogMatch = DEFAULT_SERVICES.find(
+    const catalogMatch = servicesCatalog.find(
       (d) => d.name.toLowerCase() === trimmed || trimmed.startsWith(d.name.toLowerCase())
     );
     if (catalogMatch) {
@@ -440,9 +464,9 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
       updated[index].dealAmount = catalogMatch.standardAmount;
       updated[index].serviceFee = catalogMatch.standardAmount;
       const stdVal = parseFloat(catalogMatch.standardAmount) || 0;
-      updated[index].gstAmount = Math.round(stdVal * 0.18);
+      updated[index].gstAmount = calculateGst(stdVal, form.accountName);
     }
-    const { std, tot } = calculateTotals(updated);
+    const { std, tot } = calculateTotals(updated, form.accountName);
     setForm((prev) => ({
       ...prev,
       services: updated,
@@ -464,9 +488,9 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
     updated[index].dealAmount = finalVal;
     updated[index].serviceFee = finalVal;
     const dealVal = parseFloat(finalVal) || 0;
-    updated[index].gstAmount = Math.round(dealVal * 0.18);
+    updated[index].gstAmount = calculateGst(dealVal, form.accountName);
 
-    const { std: newStd, tot: newTot } = calculateTotals(updated);
+    const { std: newStd, tot: newTot } = calculateTotals(updated, form.accountName);
     setForm((prev) => ({
       ...prev,
       services: updated,
@@ -603,7 +627,7 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
         lmsLeadId: !isEditMode && initialData?.lmsLeadId ? initialData.lmsLeadId : undefined,
         services: form.services.map((s) => {
           const dealFee = parseFloat(s.dealAmount !== undefined ? s.dealAmount : s.serviceFee) || 0;
-          const gstFee = Math.round(dealFee * 0.18);
+          const gstFee = calculateGst(dealFee, form.accountName);
           return {
             serviceName: s.serviceName,
             standardAmount: parseFloat(s.standardAmount) || 0,
@@ -1203,7 +1227,7 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
                 </p>
                 <select
                   value={form.accountName}
-                  onChange={(e) => setForm({ ...form, accountName: e.target.value })}
+                  onChange={(e) => handleAccountNameChange(e.target.value)}
                   className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-slate-800"
                 >
                   {RECEIVING_ACCOUNTS.map((acc) => (
@@ -1212,6 +1236,11 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
                     </option>
                   ))}
                 </select>
+                {nonGstAccount && (
+                  <p className="text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                    Non-GST Account selected: 0% GST applies — Deal Amount equals total payable without GST.
+                  </p>
+                )}
               </div>
 
               {/* 2. Services Scope & Bifurcation */}
@@ -1243,7 +1272,7 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
                       !filterText ||
                       item.name.toLowerCase().includes(filterText) ||
                       item.category.toLowerCase().includes(filterText)
-                    ).slice(0, 100);
+                    );
 
                     return (
                     <div
@@ -1346,11 +1375,12 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
 
                       <div className="md:col-span-2">
                         <label className="text-[11px] text-slate-600 font-semibold block mb-1">
-                          GST (18%) (₹) <span className="text-[10px] text-indigo-600 font-medium">(Auto)</span>
+                          {nonGstAccount ? 'GST (Non-GST)' : 'GST (18%) (₹)'}{' '}
+                          <span className="text-[10px] text-indigo-600 font-medium">(Auto)</span>
                         </label>
                         <div className="w-full bg-slate-100 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 font-mono font-bold select-none cursor-not-allowed flex items-center justify-between">
-                          <span>₹{Number(s.gstAmount !== undefined ? s.gstAmount : Math.round((parseFloat(s.dealAmount !== undefined ? s.dealAmount : s.serviceFee) || 0) * 0.18)).toLocaleString('en-IN')}</span>
-                          <span className="text-[10px] text-slate-500 font-normal">18%</span>
+                          <span>₹{Number(nonGstAccount ? 0 : (s.gstAmount !== undefined ? s.gstAmount : Math.round((parseFloat(s.dealAmount !== undefined ? s.dealAmount : s.serviceFee) || 0) * 0.18))).toLocaleString('en-IN')}</span>
+                          <span className="text-[10px] text-slate-500 font-normal">{nonGstAccount ? '0%' : '18%'}</span>
                         </div>
                       </div>
 
