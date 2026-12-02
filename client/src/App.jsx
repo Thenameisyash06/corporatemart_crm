@@ -344,8 +344,16 @@ export default function App() {
     }
 
     if (role === 'OPERATIONS') {
+      const isOpsManager =
+        currentUser?.email === 'ops@corporatemart.com' ||
+        (currentUser?.fullName || '').toLowerCase().includes('manager');
       return [
-        { id: 'operations', label: 'Operations Processing Desk', icon: Cog, badge: stats?.counts?.inOperations },
+        {
+          id: 'operations',
+          label: 'Operations Processing Desk',
+          icon: Cog,
+          badge: isOpsManager ? stats?.counts?.inOperations : (stats?.counts?.myOpsTasks ?? 0),
+        },
       ];
     }
 

@@ -122,9 +122,11 @@ function buildOverviewFromDeals(deals = [], users = [], stats = null) {
     const splitFactor = 1 / splitCount;
 
     const verifiedCollectedOnDeal = getDealVerifiedCollected(d);
-    // 1. First remove 18% GST of total deal value, received amount, and pending amount
-    const baseTotalRevenue = Number(d.totalAmount || 0) / 1.18;
-    const baseVerifiedCollected = verifiedCollectedOnDeal / 1.18;
+    // 1. Remove 18% GST for GST accounts (skip for Non-GST Tendermart private limited)
+    const gstDivisor =
+      String(d.receivingAccount || '').trim().toLowerCase() === 'tendermart private limited' ? 1 : 1.18;
+    const baseTotalRevenue = Number(d.totalAmount || 0) / gstDivisor;
+    const baseVerifiedCollected = verifiedCollectedOnDeal / gstDivisor;
     const basePending = Math.max(0, baseTotalRevenue - baseVerifiedCollected);
 
     // 2. Then divide equally among primary BDM and co-BDMs (half each for 1 co-BDM)

@@ -956,7 +956,7 @@ router.put('/:id', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, 
             transactionReference: finalTxRef,
             accountName: selectedAccount.toUpperCase(),
             cashCollectorName: isCashPayment ? cashCollectorName.trim().toUpperCase() : null,
-            status: resubmit ? 'PENDING_VERIFICATION' : tranche1.status,
+            status: (resubmit && newStage === 'STAGE_04_ACCOUNTS_VERIFICATION') ? 'PENDING_VERIFICATION' : tranche1.status,
             remarks: (paymentRemarks || remarks || '').trim().toUpperCase() || null,
           },
         });

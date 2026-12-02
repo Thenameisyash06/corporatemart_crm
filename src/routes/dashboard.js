@@ -27,9 +27,9 @@ router.get('/stats', authenticateToken, async (req, res) => {
           SELECT 
             d.id, 
             d.stage, 
-            ((d."totalAmount" / 1.18) / ((SELECT COUNT(*) FROM "_DealCoBdms" WHERE "A" = d.id) + 1.0)) as "totalAmount", 
-            ((d."amountReceived" / 1.18) / ((SELECT COUNT(*) FROM "_DealCoBdms" WHERE "A" = d.id) + 1.0)) as "amountReceived", 
-            ((d."pendingAmount" / 1.18) / ((SELECT COUNT(*) FROM "_DealCoBdms" WHERE "A" = d.id) + 1.0)) as "pendingAmount"
+            ((d."totalAmount" / (CASE WHEN LOWER(TRIM(COALESCE(d."receivingAccount", ''))) = 'tendermart private limited' THEN 1.0 ELSE 1.18 END)) / ((SELECT COUNT(*) FROM "_DealCoBdms" WHERE "A" = d.id) + 1.0)) as "totalAmount", 
+            ((d."amountReceived" / (CASE WHEN LOWER(TRIM(COALESCE(d."receivingAccount", ''))) = 'tendermart private limited' THEN 1.0 ELSE 1.18 END)) / ((SELECT COUNT(*) FROM "_DealCoBdms" WHERE "A" = d.id) + 1.0)) as "amountReceived", 
+            ((d."pendingAmount" / (CASE WHEN LOWER(TRIM(COALESCE(d."receivingAccount", ''))) = 'tendermart private limited' THEN 1.0 ELSE 1.18 END)) / ((SELECT COUNT(*) FROM "_DealCoBdms" WHERE "A" = d.id) + 1.0)) as "pendingAmount"
           FROM "deals" d
           WHERE d."bdmId" = $1 OR d.id IN (SELECT "A" FROM "_DealCoBdms" WHERE "B" = $1)
         ),
@@ -52,8 +52,9 @@ router.get('/stats', authenticateToken, async (req, res) => {
         payment_stats AS (
           SELECT
             COUNT(*) FILTER (WHERE p.status = 'PENDING_VERIFICATION' AND p."trancheNumber" > 1)::int as pending_balance_verifications,
-            COALESCE(SUM((p.amount / 1.18) / ((SELECT COUNT(*) FROM "_DealCoBdms" WHERE "A" = p."dealId") + 1.0)) FILTER (WHERE p.status = 'VERIFIED'), 0)::float as total_collected
+            COALESCE(SUM((p.amount / (CASE WHEN LOWER(TRIM(COALESCE(p."accountName", d."receivingAccount", ''))) = 'tendermart private limited' THEN 1.0 ELSE 1.18 END)) / ((SELECT COUNT(*) FROM "_DealCoBdms" WHERE "A" = p."dealId") + 1.0)) FILTER (WHERE p.status = 'VERIFIED'), 0)::float as total_collected
           FROM "payments" p
+          INNER JOIN "deals" d ON d.id = p."dealId"
           WHERE p."dealId" IN (SELECT id FROM bdm_deals)
         )
         SELECT 
@@ -401,9 +402,11 @@ router.get('/admin-overview', authenticateToken, requireRoles('ADMIN'), async (r
           dealVerifiedCollected = Number(d.amountReceived || 0);
         }
 
-        // First remove 18% GST of total deal value, received amount, and pending amount
-        const baseTotalRevenue = Number(d.totalAmount || 0) / 1.18;
-        const baseVerifiedCollected = dealVerifiedCollected / 1.18;
+        // First remove 18% GST for GST accounts (skip for Non-GST Tendermart private limited)
+        const gstDivisor =
+          String(d.receivingAccount || '').trim().toLowerCase() === 'tendermart private limited' ? 1 : 1.18;
+        const baseTotalRevenue = Number(d.totalAmount || 0) / gstDivisor;
+        const baseVerifiedCollected = dealVerifiedCollected / gstDivisor;
         const basePending = Math.max(0, baseTotalRevenue - baseVerifiedCollected);
 
         // Then divide equally among primary BDM and co-BDMs (half each for 1 co-BDM)
