@@ -266,6 +266,67 @@ function formatDealDocuments(deal) {
   });
 }
 
+// -----------------------------------------------------------------------------
+// GET /api/deals/services-catalog - Live funding schemes from external Schemes API
+// -----------------------------------------------------------------------------
+const SCHEMES_API_URL =
+  process.env.SCHEMES_API_URL ||
+  'https://corporate-mart.com/api/v1/schemes/names?api_key=cm_schemes_9bd05b406066e2c6d2c3413bea781cefb2fa4e67';
+const SCHEMES_CACHE_TTL_MS = 2 * 60 * 1000;
+let schemesCache = { data: null, expiresAt: 0 };
+
+function extractSchemeNames(payload) {
+  let rawList = [];
+  if (Array.isArray(payload)) rawList = payload;
+  else if (payload && Array.isArray(payload.data)) rawList = payload.data;
+  else if (payload && Array.isArray(payload.schemes)) rawList = payload.schemes;
+  else if (payload && Array.isArray(payload.names)) rawList = payload.names;
+  else if (payload && Array.isArray(payload.results)) rawList = payload.results;
+
+  const seen = new Set();
+  const names = [];
+  for (const item of rawList) {
+    const rawName =
+      typeof item === 'string'
+        ? item
+        : item?.name || item?.title || item?.schemeName || item?.scheme_name || '';
+    const trimmed = String(rawName || '').trim();
+    if (trimmed && !seen.has(trimmed.toLowerCase())) {
+      seen.add(trimmed.toLowerCase());
+      names.push(trimmed);
+    }
+  }
+  return names;
+}
+
+router.get('/services-catalog', authenticateToken, async (req, res) => {
+  try {
+    const forceRefresh = req.query.refresh === 'true';
+    const now = Date.now();
+    if (!forceRefresh && schemesCache.data && schemesCache.expiresAt > now) {
+      return res.json({ schemes: schemesCache.data, source: 'cache' });
+    }
+
+    const response = await fetch(SCHEMES_API_URL, {
+      headers: { Accept: 'application/json' },
+    });
+    if (!response.ok) {
+      throw new Error(`Schemes API returned HTTP ${response.status}`);
+    }
+    const json = await response.json();
+    const schemes = extractSchemeNames(json);
+    schemesCache = { data: schemes, expiresAt: now + SCHEMES_CACHE_TTL_MS };
+    return res.json({ schemes, source: 'live' });
+  } catch (err) {
+    console.warn('[Deals] Schemes catalog fetch fallback:', err.message);
+    return res.json({
+      schemes: schemesCache.data || [],
+      source: 'fallback',
+      warning: err.message,
+    });
+  }
+});
+
 router.get('/', authenticateToken, async (req, res) => {
   try {
     const { stage, roleFilter, search } = req.query;
@@ -534,17 +595,6 @@ router.post('/', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, re
       return res.status(400).json({ error: 'For Cash payment, the name of the person who collected the cash is mandatory.' });
     }
 
-    // Validation: Standard amount cannot be exceeded by deal amount
-    for (const s of services) {
-      const std = parseFloat(s.standardAmount) || 0;
-      const deal = parseFloat(s.dealAmount !== undefined ? s.dealAmount : s.serviceFee) || 0;
-      if (std > 0 && deal > std) {
-        return res.status(400).json({
-          error: `Deal amount (₹${deal.toLocaleString('en-IN')}) cannot be greater than standard amount (₹${std.toLocaleString('en-IN')}) for service "${s.serviceName}".`,
-        });
-      }
-    }
-
     const totalVal = parseFloat(totalAmount) || 0;
     const receivedVal = parseFloat(amountReceived) || 0;
     const pendingVal = Math.max(0, totalVal - receivedVal);
@@ -779,16 +829,6 @@ router.put('/:id', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, 
 
     if (isCashPayment && (!cashCollectorName || !cashCollectorName.trim())) {
       return res.status(400).json({ error: 'For Cash payment, collector name is mandatory.' });
-    }
-
-    for (const s of services) {
-      const std = parseFloat(s.standardAmount) || 0;
-      const dealAmt = parseFloat(s.dealAmount !== undefined ? s.dealAmount : s.serviceFee) || 0;
-      if (std > 0 && dealAmt > std) {
-        return res.status(400).json({
-          error: `Deal amount (₹${dealAmt.toLocaleString('en-IN')}) cannot be greater than standard amount (₹${std.toLocaleString('en-IN')}) for service "${s.serviceName}".`,
-        });
-      }
     }
 
     const totalVal = parseFloat(totalAmount) || 0;

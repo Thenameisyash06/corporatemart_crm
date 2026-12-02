@@ -241,6 +241,7 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
   const [paymentProofFile, setPaymentProofFile] = useState(null);
   const [kycFiles, setKycFiles] = useState([]);
   const [bdmList, setBdmList] = useState([]);
+  const [servicesCatalog, setServicesCatalog] = useState(CORPORATEMART_SERVICES_CATALOG);
   const autoPopulatedLeadRef = useRef(null);
 
   useEffect(() => {
@@ -252,6 +253,24 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
         .catch((err) => {
           console.error('Failed to load BDMs list:', err);
         });
+
+      api.get('/deals/services-catalog')
+        .then((res) => {
+          const liveSchemes = res.data?.schemes || [];
+          if (Array.isArray(liveSchemes) && liveSchemes.length > 0) {
+            const nonFunding = CORPORATEMART_SERVICES_CATALOG.filter(
+              (item) => item.category !== 'Fundraising & Government Grants'
+            );
+            const dynamicFunding = liveSchemes.map((name) => ({
+              name,
+              category: 'Fundraising & Government Grants',
+              standardAmount: '0',
+              govtFee: '0',
+            }));
+            setServicesCatalog([...nonFunding, ...dynamicFunding]);
+          }
+        })
+        .catch(() => {});
     } else {
       autoPopulatedLeadRef.current = null;
     }
@@ -435,18 +454,13 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
 
   const handleDealAmountChange = (index, value) => {
     const updated = [...form.services];
-    const std = parseFloat(updated[index].standardAmount) || 0;
     let numVal = parseFloat(value);
-
-    // Deal amount will not be more than standard amount
-    if (!isNaN(numVal) && std > 0 && numVal > std) {
-      numVal = std;
-      setError(`Deal amount cannot exceed the standard amount of ₹${std.toLocaleString('en-IN')}`);
-    } else {
-      setError(null);
+    if (!isNaN(numVal) && numVal < 0) {
+      numVal = 0;
     }
+    setError(null);
 
-    const finalVal = isNaN(numVal) ? value : String(numVal);
+    const finalVal = value === '' || isNaN(numVal) ? value : String(numVal);
     updated[index].dealAmount = finalVal;
     updated[index].serviceFee = finalVal;
     const dealVal = parseFloat(finalVal) || 0;
@@ -546,16 +560,6 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
       setError(msg);
       toast.warning(msg, 'Amount Limit Exceeded');
       return false;
-    }
-    for (const s of form.services) {
-      const std = parseFloat(s.standardAmount) || 0;
-      const deal = parseFloat(s.dealAmount !== undefined ? s.dealAmount : s.serviceFee) || 0;
-      if (std > 0 && deal > std) {
-        const msg = `Pricing Policy Alert: Deal price (₹${deal.toLocaleString('en-IN')}) exceeds standard catalog price (₹${std.toLocaleString('en-IN')}) for "${s.serviceName}".`;
-        setError(msg);
-        toast.warning(msg, 'Price Limit Exceeded');
-        return false;
-      }
     }
     if (form.paymentMode === 'CASH') {
       if (!form.cashCollectorName || !form.cashCollectorName.trim()) {
@@ -1215,10 +1219,10 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
                 <div className="flex items-center justify-between">
                   <div>
                     <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                      Service Line Items & Commercial Bifurcation
+                      Service Line Items & Commercials
                     </h3>
                     <p className="text-xs text-slate-500">
-                      Bifurcate Standard Amount vs agreed Deal Amount per service line
+                      Enter the agreed Deal Amount per service line (18% GST calculated automatically)
                     </p>
                   </div>
                   <button
@@ -1235,18 +1239,18 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
                     const isDropdownOpen = openServiceDropdownIndex === index;
                     const query = rowServiceQueries[index] !== undefined ? rowServiceQueries[index] : (s.serviceName || '');
                     const filterText = (rowServiceQueries[index] || '').trim().toLowerCase();
-                    const filteredServices = CORPORATEMART_SERVICES_CATALOG.filter((item) =>
+                    const filteredServices = servicesCatalog.filter((item) =>
                       !filterText ||
                       item.name.toLowerCase().includes(filterText) ||
                       item.category.toLowerCase().includes(filterText)
-                    ).slice(0, 30);
+                    ).slice(0, 100);
 
                     return (
                     <div
                       key={index}
                       className="p-3 bg-slate-50 border border-slate-200 rounded-lg grid grid-cols-1 md:grid-cols-12 gap-3 items-center text-xs relative"
                     >
-                      <div className="md:col-span-5 relative">
+                      <div className="md:col-span-6 relative">
                         <label className="text-[11px] text-slate-600 font-semibold block mb-1">
                           Service Line Item
                         </label>
@@ -1314,9 +1318,6 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
                                   <div className="font-bold text-slate-900 group-hover:text-indigo-700">{item.name}</div>
                                   <div className="text-[10px] text-slate-500">{item.category}</div>
                                 </div>
-                                <span className="font-mono font-bold text-slate-900 flex-shrink-0">
-                                  ₹{Number(item.standardAmount).toLocaleString('en-IN')}
-                                </span>
                               </div>
                             ))}
                             {filteredServices.length === 0 && (
@@ -1328,26 +1329,17 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
                         )}
                       </div>
 
-                      <div className="md:col-span-2">
+                      <div className="md:col-span-3">
                         <label className="text-[11px] text-slate-600 font-semibold block mb-1">
-                          Standard Amount (₹) <span className="text-[10px] text-slate-400 font-normal">(Fixed)</span>
-                        </label>
-                        <div className="w-full bg-slate-100 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 font-mono font-bold select-none cursor-not-allowed">
-                          ₹{Number(s.standardAmount || 0).toLocaleString('en-IN')}
-                        </div>
-                      </div>
-
-                      <div className="md:col-span-2">
-                        <label className="text-[11px] text-slate-600 font-semibold block mb-1">
-                          Deal Amount (₹) * <span className="text-[10px] text-slate-400 font-normal">(Max: ₹{Number(s.standardAmount || 0).toLocaleString('en-IN')})</span>
+                          Deal Amount (₹) *
                         </label>
                         <input
                           type="number"
-                          max={s.standardAmount}
+                          min="0"
                           value={s.dealAmount !== undefined ? s.dealAmount : (s.serviceFee || '')}
                           onChange={(e) => handleDealAmountChange(index, e.target.value)}
                           onWheel={(e) => e.target.blur()}
-                          placeholder={`Max ₹${Number(s.standardAmount || 0).toLocaleString('en-IN')}`}
+                          placeholder="Enter deal amount"
                           className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-slate-800 font-mono font-bold"
                         />
                       </div>

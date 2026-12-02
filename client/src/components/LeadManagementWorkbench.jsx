@@ -1237,6 +1237,8 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
         const badge = getLeadMonthBadge(l);
         return badge?.icon === '🚀';
       });
+    } else if (selectedMonthFilter === 'ALL') {
+      // Show all leads across all months (including past-month & CLOSED_WON leads)
     } else {
       // Default: THIS_MONTH (Current month leads)
       list = list.filter((l) => {
@@ -2029,6 +2031,27 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
 
   const [exportingCsv, setExportingCsv] = useState(false);
 
+  const hasActiveExportFilter =
+    (isAdmin && selectedLeaderFilter !== 'ALL') ||
+    selectedBdmFilter !== 'ALL' ||
+    selectedCloserFilter !== 'ALL' ||
+    selectedClientStatusFilter !== 'ALL' ||
+    selectedSourcingFilter !== 'ALL' ||
+    selectedMeetingFilter !== 'ALL' ||
+    selectedStageFilter !== 'ALL' ||
+    (selectedTeamMemberFilter && selectedTeamMemberFilter !== 'ALL') ||
+    Boolean(searchQuery.trim()) ||
+    Boolean(selectedLoggedDate) ||
+    Boolean(pendingFollowUpFilter) ||
+    selectedMonthFilter === 'NEXT_MONTH' ||
+    selectedMonthFilter === 'PENDING_FOLLOWUPS';
+
+  const exportCount = isAdmin
+    ? (!hasActiveExportFilter
+        ? (analytics?.allLeadsCount ?? pagination.total ?? displayedLeads.length)
+        : (pagination.total ?? displayedLeads.length))
+    : displayedLeads.length;
+
   const handleExportCsv = async () => {
     try {
       setExportingCsv(true);
@@ -2047,7 +2070,7 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
       if (selectedMeetingFilter !== 'ALL') params.meetingStatus = selectedMeetingFilter;
       if (selectedStageFilter !== 'ALL') params.leadStatus = selectedStageFilter;
       if (selectedTeamMemberFilter && selectedTeamMemberFilter !== 'ALL') params.teamMember = selectedTeamMemberFilter;
-      params.monthFilter = selectedMonthFilter || 'THIS_MONTH';
+      params.monthFilter = isAdmin && !hasActiveExportFilter ? 'ALL' : (selectedMonthFilter || 'THIS_MONTH');
       if (searchQuery.trim()) params.search = searchQuery.trim();
       if (selectedLoggedDate) params.loggedDate = selectedLoggedDate;
 
@@ -2128,11 +2151,11 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
 
           <button
             onClick={handleExportCsv}
-            disabled={displayedLeads.length === 0 || exportingCsv}
+            disabled={exportCount === 0 || exportingCsv}
             className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition disabled:opacity-50"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>{exportingCsv ? 'Exporting...' : `Export CSV (${displayedLeads.length})`}</span>
+            <span>{exportingCsv ? 'Exporting...' : `Export CSV (${exportCount})`}</span>
           </button>
 
           {/* LOG NEW LEAD BUTTON (BDM ONLY - REMOVED FOR ADMIN) */}
@@ -3739,6 +3762,23 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
                 {displayPendingFollowupsCount}
               </span>
             </button>
+
+            {/* All Leads Tab */}
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedMonthFilter('ALL');
+                setPage(1);
+                fetchLeads(1, limit, 'ALL');
+              }}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-2 cursor-pointer border ${selectedMonthFilter === 'ALL'
+                ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>All Leads</span>
+            </button>
           </div>
 
           <div className="flex items-center gap-2">
@@ -3797,7 +3837,9 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
                   ? `⚠️ Showing Pending Follow-ups (${displayedLeads.length} overdue leads in view${overdueBdmFilter !== 'ALL' ? ` for ${overdueBdmFilter}` : ''})`
                   : selectedMonthFilter === 'NEXT_MONTH'
                     ? `🚀 Showing Next Month (${monthLabels.nextMonth}) leads (${displayedLeads.length} leads in view${isAdmin ? `, ${pagination.total} total` : ''})`
-                    : `📅 Showing This Month (${monthLabels.thisMonth}) leads (${displayedLeads.length} leads in view${isAdmin ? `, ${pagination.total} total` : ''})`}
+                    : selectedMonthFilter === 'ALL'
+                      ? `📋 Showing All Leads (${displayedLeads.length} leads in view${isAdmin ? `, ${pagination.total} total` : ''})`
+                      : `📅 Showing This Month (${monthLabels.thisMonth}) leads (${displayedLeads.length} leads in view${isAdmin ? `, ${pagination.total} total` : ''})`}
             </span>
             {selectedTeamMemberFilter !== 'ALL' && (
               <button

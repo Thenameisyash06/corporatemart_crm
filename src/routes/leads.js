@@ -658,6 +658,7 @@ router.get('/', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, res
     // Compute Analytics on the full summary dataset
     const analytics = {
       totalLeads: 0,
+      allLeadsCount: summaryRows.length,
       byMeetingStatus: {},
       bySourcingStatus: {},
       byCloserStatus: {},
@@ -807,12 +808,13 @@ router.get('/', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, res
         }
       }
 
-      // Check if lead matches the active month tab view (bypassed when filtering by specific loggedDate)
-      const matchesActiveMonth = loggedDateStr
-        ? true
-        : (monthFilter === 'PENDING_FOLLOWUPS'
-          ? isOverdue
-          : (targetMonth === 'NEXT_MONTH' ? isNextMonth : isThisMonth));
+      // Check if lead matches the active month tab view (bypassed when filtering by specific loggedDate or monthFilter=ALL)
+      const matchesActiveMonth =
+        loggedDateStr || monthFilter === 'ALL'
+          ? true
+          : (monthFilter === 'PENDING_FOLLOWUPS'
+            ? isOverdue
+            : (targetMonth === 'NEXT_MONTH' ? isNextMonth : isThisMonth));
 
       // Check if lead matches table-level search and dropdown filters
       let matchesTableFilter = true;

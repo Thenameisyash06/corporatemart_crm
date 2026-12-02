@@ -43,24 +43,8 @@ export default function DealFinancialMetrics({
         </div>
       )}
 
-      <div className={`grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs`}>
-        {/* 1. Standard Amount */}
-        <div className="p-3.5 bg-white border border-slate-200 rounded-xl shadow-xs">
-          <div className="text-slate-500 font-semibold text-[11px] uppercase tracking-wider">
-            Standard Amount
-          </div>
-          <div className={`${compact ? 'text-base' : 'text-lg'} font-bold text-slate-900 mt-1`}>
-            ₹{numStandard.toLocaleString('en-IN')}
-          </div>
-          <div className="mt-1.5 pt-1.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-600">
-            <span>GST (18%):</span>
-            <span className="font-semibold text-slate-800 font-mono">
-              ₹{calculateGst(numStandard).toLocaleString('en-IN')}
-            </span>
-          </div>
-        </div>
-
-        {/* 2. Deal Amount */}
+      <div className={`grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs`}>
+        {/* 1. Deal Amount */}
         <div className="p-3.5 bg-white border border-slate-200 rounded-xl shadow-xs">
           <div className="flex items-center justify-between">
             <div className="text-slate-500 font-semibold text-[11px] uppercase tracking-wider">

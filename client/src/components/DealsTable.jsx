@@ -142,11 +142,6 @@ export default function DealsTable({
                       <span className="font-extrabold text-slate-900 text-sm sm:text-base font-mono tabular-nums">
                         ₹{Math.round(Number(deal.totalAmount || 0)).toLocaleString('en-IN')}
                       </span>
-                      {deal.standardAmount && Number(deal.standardAmount) !== Number(deal.totalAmount) && (
-                        <span className="text-xs text-slate-400 font-mono tabular-nums line-through" title="Standard Fee">
-                          ₹{Math.round(Number(deal.standardAmount || 0)).toLocaleString('en-IN')}
-                        </span>
-                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5 mt-1.5">

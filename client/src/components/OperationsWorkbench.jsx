@@ -49,6 +49,7 @@ import {
   exportOpsServicesToCsv,
   exportOpsTeamWorkloadToCsv,
 } from '../lib/exportCsv';
+import { CORPORATEMART_SERVICES_CATALOG } from '../constants/servicesCatalog';
 
 // -----------------------------------------------------------------------------
 // DOCUMENT CATEGORIES FOR OPERATIONS
@@ -81,8 +82,51 @@ export const EXPERTISE_SECTORS = [
     name: 'Pitch Deck',
     icon: Presentation,
     badgeColor: 'bg-purple-50 text-purple-700 border-purple-200',
-    description: 'Investor Pitch Decks, Financial Modeling, CMA Data, Business Valuation, Project Reports',
-    keywords: ['pitch', 'deck', 'valuation', 'financial model', 'cma', 'business plan', 'projection', 'investor', 'dpr'],
+    description: 'Investor Pitch Decks, Fundraising & Government Grants, Seed Funds, Loans, Financial Modeling, CMA Data, Valuation',
+    keywords: [
+      'pitch',
+      'deck',
+      'valuation',
+      'financial model',
+      'cma',
+      'business plan',
+      'projection',
+      'investor',
+      'dpr',
+      'fundraising',
+      'funding',
+      'grant',
+      'loan',
+      'seed',
+      'tide',
+      'pmegp',
+      'naif',
+      'mudra',
+      'cgtmse',
+      'cgss',
+      'credit guarantee',
+      'samridh',
+      'evolve-tech',
+      'greenovation',
+      'womenpreneur',
+      'svanidhi',
+      'chipmat',
+      'afbic',
+      'rkvy',
+      'raabi',
+      'bizlabs',
+      'accelerator',
+      'incubation',
+      'innovators',
+      'impact fund',
+      'avaana',
+      'deep tech',
+      'startup league',
+      'startup scheme',
+      'subsidy',
+      'angel',
+      'venture',
+    ],
     specialists: ['Kinjal Pandya', 'Shugufi Khan', 'Mohammad Adil', 'Operation Manager'],
   },
   {
@@ -96,11 +140,33 @@ export const EXPERTISE_SECTORS = [
   },
 ];
 
-// Helper to auto-categorize service into sector by keyword
+// Dynamic funding scheme names synced from /deals/services-catalog
+const dynamicFundingSchemeSet = new Set();
+
+// Helper to auto-categorize service into sector by catalog category & keyword
 function detectSector(serviceName = '') {
-  const lower = serviceName.toLowerCase();
-  for (const sector of EXPERTISE_SECTORS) {
-    if (sector.keywords.some((kw) => lower.includes(kw))) {
+  const lower = serviceName.trim().toLowerCase();
+  if (dynamicFundingSchemeSet.has(lower)) {
+    return EXPERTISE_SECTORS.find((s) => s.id === 'PITCH_DECK');
+  }
+  const catalogItem = CORPORATEMART_SERVICES_CATALOG.find(
+    (item) => item.name.toLowerCase() === lower
+  );
+  if (catalogItem) {
+    if (catalogItem.category === 'Fundraising & Government Grants' || lower.includes('pitch deck')) {
+      return EXPERTISE_SECTORS.find((s) => s.id === 'PITCH_DECK');
+    }
+    if (catalogItem.category === 'Digital, Web & Branding Solutions') {
+      return EXPERTISE_SECTORS.find((s) => s.id === 'DIGITAL');
+    }
+  }
+
+  // Check Pitch Deck (including all funding/grant/loan keywords) & Digital before Certifications
+  // so funding schemes containing "startup" stay in Pitch Deck
+  const checkOrder = ['PITCH_DECK', 'DIGITAL', 'CERTIFICATION'];
+  for (const sectorId of checkOrder) {
+    const sector = EXPERTISE_SECTORS.find((s) => s.id === sectorId);
+    if (sector && sector.keywords.some((kw) => lower.includes(kw))) {
       return sector;
     }
   }
@@ -560,10 +626,19 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
   const fetchOpsData = async () => {
     try {
       setLoading(true);
-      const [dealsRes, teamRes] = await Promise.all([
+      const [dealsRes, teamRes, catalogRes] = await Promise.all([
         api.get('/deals', { params: { roleFilter: 'OPERATIONS' } }),
         api.get('/users', { params: { role: 'OPERATIONS' } }),
+        api.get('/deals/services-catalog').catch(() => ({ data: { schemes: [] } })),
       ]);
+
+      const liveSchemes = catalogRes?.data?.schemes || [];
+      if (Array.isArray(liveSchemes) && liveSchemes.length > 0) {
+        dynamicFundingSchemeSet.clear();
+        liveSchemes.forEach((name) => {
+          if (name) dynamicFundingSchemeSet.add(String(name).trim().toLowerCase());
+        });
+      }
 
       const fetchedDeals = dealsRes.data.deals || [];
       const fetchedTeam = teamRes.data.users || [];

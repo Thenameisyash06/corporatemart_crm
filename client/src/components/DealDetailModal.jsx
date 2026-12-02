@@ -1080,11 +1080,6 @@ export default function DealDetailModal({ dealId, isOpen, onClose, currentUser, 
                             </span>
                           )}
                         </span>
-                        {svc.standardAmount && (
-                          <span className="text-slate-400">
-                            • Standard: ₹{Number(svc.standardAmount).toLocaleString('en-IN')}
-                          </span>
-                        )}
                         {svc.govtFee && (
                           <span className="text-slate-400">
                             • Govt Fee: ₹{Number(svc.govtFee).toLocaleString('en-IN')}
