@@ -333,7 +333,7 @@ export default function App() {
     if (role === 'ACCOUNTS') {
       return [
         { id: 'accounts', label: 'Accounts Verification Queue', icon: CreditCard, badge: stats?.counts?.pendingAccounts },
-        { id: 'pipeline', label: 'All Transactions Ledger', icon: Layers },
+        { id: 'operations', label: 'Operations', icon: Cog, badge: stats?.counts?.myOpsTasks ?? 0 },
       ];
     }
 
@@ -617,8 +617,8 @@ export default function App() {
           />
         )}
 
-        {/* 4. OPERATIONS WORKBENCH (Only Operations) */}
-        {currentUser?.role !== 'ADMIN' && activeTab === 'operations' && currentUser?.role === 'OPERATIONS' && (
+        {/* 4. OPERATIONS WORKBENCH (Operations & Accounts MSME/GST Filing) */}
+        {currentUser?.role !== 'ADMIN' && activeTab === 'operations' && (currentUser?.role === 'OPERATIONS' || currentUser?.role === 'ACCOUNTS') && (
           <OperationsWorkbench
             currentUser={currentUser}
             onRefreshParent={fetchData}

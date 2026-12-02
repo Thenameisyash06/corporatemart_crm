@@ -202,17 +202,21 @@ export default function DealsTable({
                   {/* Action */}
                   <td className="py-4 px-4 text-right align-middle">
                     <div className="inline-flex items-center gap-2 justify-end">
-                      {deal.stage.includes('REJECTED') && (currentUser?.role === 'BDM' || currentUser?.role === 'ADMIN') && onEditDeal && (
+                      {(currentUser?.role === 'BDM' || currentUser?.role === 'ADMIN') && onEditDeal && (
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
                             onEditDeal(deal);
                           }}
-                          className="h-8.5 px-3 bg-rose-50 hover:bg-rose-100 text-rose-800 rounded-lg border border-rose-300 text-xs font-bold inline-flex items-center gap-1.5 transition-colors shadow-2xs"
-                          title="Edit deal details, fix discrepancies, and re-submit"
+                          className={`h-8.5 px-3 rounded-lg border text-xs font-bold inline-flex items-center gap-1.5 transition-colors shadow-2xs ${
+                            deal.stage.includes('REJECTED')
+                              ? 'bg-rose-50 hover:bg-rose-100 text-rose-800 border-rose-300'
+                              : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-300'
+                          }`}
+                          title={deal.stage.includes('REJECTED') ? 'Edit deal details, fix discrepancies, and re-submit' : 'Edit deal details'}
                         >
-                          <Pencil className="w-3.5 h-3.5 text-rose-700" />
-                          <span>Edit & Resubmit</span>
+                          <Pencil className={`w-3.5 h-3.5 ${deal.stage.includes('REJECTED') ? 'text-rose-700' : 'text-slate-600'}`} />
+                          <span>{deal.stage.includes('REJECTED') ? 'Edit & Resubmit' : 'Edit'}</span>
                         </button>
                       )}
 

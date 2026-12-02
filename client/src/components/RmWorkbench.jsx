@@ -883,7 +883,10 @@ export default function RmWorkbench({ currentUser, onRefreshParent, onOpenDossie
                     d.documentType === 'MCA_FORM';
                   const isPaymentDoc = (d) => d.documentType === 'PAYMENT_PROOF';
                   const isAgreementDoc = (d) =>
-                    d.documentType === 'LEGAL_AGREEMENT' || d.documentType === 'SERVICE_AGREEMENT';
+                    d.documentType === 'LEGAL_AGREEMENT' ||
+                    d.documentType === 'SERVICE_AGREEMENT' ||
+                    (d.title && d.title.toLowerCase().includes('signed document')) ||
+                    (d.title && d.title.toLowerCase().includes('signed agreement'));
                   const isKycDoc = (d) =>
                     d.documentType?.startsWith('KYC_') ||
                     d.documentType === 'INCORPORATION_FORM' ||

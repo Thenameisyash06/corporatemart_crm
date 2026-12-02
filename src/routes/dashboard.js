@@ -94,14 +94,25 @@ router.get('/stats', authenticateToken, async (req, res) => {
             COUNT(*) FILTER (WHERE p.status = 'PENDING_VERIFICATION' AND p."trancheNumber" > 1)::int as pending_balance_verifications,
             COALESCE(SUM(p.amount) FILTER (WHERE p.status = 'VERIFIED'), 0)::float as total_collected
           FROM "payments" p
+        ),
+        my_ops_stats AS (
+          SELECT
+            COUNT(*)::int as my_ops_tasks
+          FROM "deal_services" ds
+          INNER JOIN "deals" d ON d.id = ds."dealId"
+          WHERE ds."assignedOpsUserId" = $1
+            AND ds.status != 'COMPLETED'
+            AND d.stage = 'STAGE_06_OPERATIONS_PROCESSING'
         )
         SELECT 
           d.*,
           p.pending_balance_verifications,
-          p.total_collected
+          p.total_collected,
+          m.my_ops_tasks
         FROM deal_stats d
-        CROSS JOIN payment_stats p;
-      `);
+        CROSS JOIN payment_stats p
+        CROSS JOIN my_ops_stats m;
+      `, req.user.id);
       statsRow = rows[0] || {};
     }
 
@@ -115,6 +126,7 @@ router.get('/stats', authenticateToken, async (req, res) => {
     const pendingRmHandover = statsRow.pending_rm_handover || 0;
     const closedDeals = statsRow.closed_deals || 0;
     const pendingBalanceVerifications = statsRow.pending_balance_verifications || 0;
+    const myOpsTasks = statsRow.my_ops_tasks || 0;
 
     const totalCollected = Math.round(Number(statsRow.total_collected || 0));
     const totalDealValue = Math.round(Number(statsRow.total_deal_value || 0));
@@ -145,6 +157,7 @@ router.get('/stats', authenticateToken, async (req, res) => {
         pendingLegal,
         legalRejected,
         inOperations,
+        myOpsTasks,
         completedServices,
         pendingRmHandover,
         closedDeals,

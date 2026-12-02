@@ -355,7 +355,17 @@ router.get('/', authenticateToken, async (req, res) => {
       });
     } else if (roleFilter === 'LEGAL') {
       conditions.push({
-        stage: { in: ['STAGE_05_LEGAL_VERIFICATION', 'STAGE_05_LEGAL_REJECTED'] },
+        stage: {
+          in: [
+            'STAGE_05_LEGAL_VERIFICATION',
+            'STAGE_05_LEGAL_REJECTED',
+            'STAGE_06_OPERATIONS_PROCESSING',
+            'STAGE_07_SERVICE_COMPLETED',
+            'STAGE_08_FINAL_DOCS_DELIVERED',
+            'STAGE_09_RM_HANDOVER',
+            'CLOSED',
+          ],
+        },
       });
     } else if (roleFilter === 'OPERATIONS') {
       conditions.push({
@@ -902,22 +912,35 @@ router.put('/:id', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, 
         });
       }
 
-      // 3. Update Services
+      // 3. Update Services (preserve existing Ops assignment/status when service matches)
+      const existingServices = deal.services || [];
       await tx.dealService.deleteMany({ where: { dealId: deal.id } });
       await tx.dealService.createMany({
-        data: services.map((s) => ({
-          dealId: deal.id,
-          serviceName: s.serviceName ? s.serviceName.trim().toUpperCase() : s.serviceName,
-          standardAmount: s.standardAmount ? parseFloat(s.standardAmount) : null,
-          serviceFee: parseFloat(s.serviceFee || s.dealAmount) || 0,
-          govtFee: selectedAccount.trim().toLowerCase() === 'tendermart private limited'
-            ? 0
-            : (s.gstAmount !== undefined ? parseFloat(s.gstAmount) : (s.govtFee ? parseFloat(s.govtFee) : null)),
-          status: 'PENDING',
-        })),
+        data: services.map((s) => {
+          const prevSvc =
+            (s.id && existingServices.find((es) => es.id === s.id)) ||
+            existingServices.find(
+              (es) => (es.serviceName || '').trim().toUpperCase() === (s.serviceName || '').trim().toUpperCase()
+            );
+          return {
+            dealId: deal.id,
+            serviceName: s.serviceName ? s.serviceName.trim().toUpperCase() : s.serviceName,
+            standardAmount: s.standardAmount ? parseFloat(s.standardAmount) : null,
+            serviceFee: parseFloat(s.serviceFee || s.dealAmount) || 0,
+            govtFee: selectedAccount.trim().toLowerCase() === 'tendermart private limited'
+              ? 0
+              : (s.gstAmount !== undefined ? parseFloat(s.gstAmount) : (s.govtFee ? parseFloat(s.govtFee) : null)),
+            status: prevSvc ? prevSvc.status : 'PENDING',
+            assignedOpsUserId: prevSvc ? prevSvc.assignedOpsUserId : null,
+            govApplicationNumber: prevSvc ? prevSvc.govApplicationNumber : null,
+            targetCompletionDate: prevSvc ? prevSvc.targetCompletionDate : null,
+            completedAt: prevSvc ? prevSvc.completedAt : null,
+            notes: prevSvc ? prevSvc.notes : null,
+          };
+        }),
       });
 
-      // 4. Update Initial Payment (Tranche 1)
+      // 4. Update Initial Payment (Tranche 1) while preserving subsequent tranches
       const finalTxRef = isCashPayment
         ? (transactionReference && transactionReference.trim() ? transactionReference.trim().toUpperCase() : `CASH: COLLECTED BY ${cashCollectorName.trim().toUpperCase()}`)
         : (transactionReference && transactionReference.trim() ? transactionReference.trim().toUpperCase() : `${(paymentMode || 'Online').toUpperCase()} - ${selectedAccount.toUpperCase()}`);
@@ -939,16 +962,22 @@ router.put('/:id', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, 
         });
       }
 
+      const otherVerifiedTranchesTotal = (deal.payments || [])
+        .filter((p) => p.trancheNumber > 1 && p.status === 'VERIFIED')
+        .reduce((sum, p) => sum + (parseFloat(p.amount) || 0), 0);
+      const totalReceivedAll = receivedVal + otherVerifiedTranchesTotal;
+      const finalPendingVal = Math.max(0, totalVal - totalReceivedAll);
+
       // 5. Update Deal Record
       const updated = await tx.deal.update({
         where: { id: deal.id },
         data: {
           standardAmount: standardVal,
           totalAmount: totalVal,
-          amountReceived: receivedVal,
-          pendingAmount: pendingVal,
+          amountReceived: totalReceivedAll,
+          pendingAmount: finalPendingVal,
           receivingAccount: selectedAccount.toUpperCase(),
-          paymentType: paymentType || (pendingVal > 0 ? 'PART_PAYMENT' : 'FULL_PAYMENT'),
+          paymentType: finalPendingVal > 0 ? 'PART_PAYMENT' : 'FULL_PAYMENT',
           remarks: (paymentRemarks || remarks || '').trim().toUpperCase() || null,
           isBdmEntryComplete: true,
           bdmHandoverAt: resubmit ? new Date() : deal.bdmHandoverAt,
@@ -970,7 +999,7 @@ router.put('/:id', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, 
       });
 
       return updated;
-    });
+    }, { maxWait: 15000, timeout: 30000 });
 
     const auditAction = resubmit ? 'DEAL_RESUBMITTED_BY_BDM' : 'DEAL_UPDATED_BY_BDM';
     const targetDeptName = newStage === 'STAGE_05_LEGAL_VERIFICATION' ? 'Legal' : 'Accounts';
@@ -1817,6 +1846,85 @@ router.post(
 );
 
 // -----------------------------------------------------------------------------
+// POST /api/deals/:id/signed-agreement - Upload Signed Agreement (Internal Vault Only, No Client Email)
+// -----------------------------------------------------------------------------
+router.post(
+  '/:id/signed-agreement',
+  authenticateToken,
+  requireRoles('LEGAL', 'ADMIN'),
+  upload.single('file'),
+  async (req, res) => {
+    try {
+      const file = req.file;
+      if (!file) {
+        return res.status(400).json({ error: 'Please select a signed agreement file to upload.' });
+      }
+
+      const deal = await prisma.deal.findUnique({
+        where: { id: req.params.id },
+        include: { client: true },
+      });
+
+      if (!deal) {
+        return res.status(404).json({ error: 'Deal not found.' });
+      }
+
+      const uploadResult = await uploadFile({
+        dealCode: deal.dealCode,
+        fileBuffer: file.buffer,
+        fileName: file.originalname,
+        mimeType: file.mimetype,
+        subfolder: 'signed-documents',
+      });
+
+      const docRecord = await prisma.document.create({
+        data: {
+          dealId: deal.id,
+          title: `Signed Document - ${deal.client?.companyName || deal.dealCode}`,
+          documentType: 'OTHER',
+          fileUrl: uploadResult.path,
+          fileName: file.originalname,
+          fileSize: file.size,
+          mimeType: file.mimetype,
+          uploadedByUserId: req.user.id,
+          isVerified: true,
+          verifiedByRole: 'LEGAL',
+        },
+      });
+
+      const updatedDeal = await prisma.deal.findUnique({
+        where: { id: deal.id },
+        include: {
+          client: { include: { directors: true } },
+          documents: true,
+          services: true,
+          payments: true,
+        },
+      });
+
+      await recordAuditLog({
+        dealId: deal.id,
+        userId: req.user.id,
+        action: 'SIGNED_AGREEMENT_UPLOADED',
+        fromStage: deal.stage,
+        toStage: deal.stage,
+        remarks: `Legal team (${req.user.fullName}) uploaded Signed Document ("${file.originalname}") to vault. No client email dispatched.`,
+        skipNotification: true,
+      });
+
+      return res.status(201).json({
+        message: 'Signed agreement uploaded and stored as signed document (no email sent to client).',
+        document: docRecord,
+        deal: updatedDeal,
+      });
+    } catch (error) {
+      console.error('Upload signed agreement error:', error);
+      return res.status(500).json({ error: `Failed to upload signed agreement: ${error.message}` });
+    }
+  }
+);
+
+// -----------------------------------------------------------------------------
 // PATCH /api/deals/:id/services/:serviceId - Stage 06: Ops Milestone / Service Amount Update
 // -----------------------------------------------------------------------------
 router.patch('/:id/services/:serviceId', authenticateToken, requireRoles('OPERATIONS', 'ADMIN', 'BDM', 'RM', 'ACCOUNTS', 'LEGAL'), async (req, res) => {
@@ -1998,7 +2106,7 @@ router.patch('/:id/deal-amount', authenticateToken, requireRoles('BDM', 'ADMIN',
   }
 });
 
-router.post('/:id/service-complete', authenticateToken, requireRoles('OPERATIONS', 'ADMIN'), async (req, res) => {
+router.post('/:id/service-complete', authenticateToken, requireRoles('OPERATIONS', 'ADMIN', 'ACCOUNTS'), async (req, res) => {
   try {
     const { outcomeNotes, skipEmail } = req.body;
 
@@ -2014,7 +2122,7 @@ router.post('/:id/service-complete', authenticateToken, requireRoles('OPERATIONS
     if (
       deal.stage === 'STAGE_07_SERVICE_COMPLETED' ||
       deal.stage === 'STAGE_08_FINAL_DOCS_DELIVERED' ||
-      deal.stage === 'STAGE_09_CLIENT_HANDOVER'
+      deal.stage === 'STAGE_09_RM_HANDOVER'
     ) {
       return res.json({ message: 'Service already marked as completed.', deal });
     }
@@ -2062,7 +2170,7 @@ router.post('/:id/service-complete', authenticateToken, requireRoles('OPERATIONS
 // -----------------------------------------------------------------------------
 // POST /api/deals/:id/final-delivery - Stage 08: Deliver Documents to Client
 // -----------------------------------------------------------------------------
-router.post('/:id/final-delivery', authenticateToken, requireRoles('OPERATIONS', 'ADMIN'), async (req, res) => {
+router.post('/:id/final-delivery', authenticateToken, requireRoles('OPERATIONS', 'ADMIN', 'ACCOUNTS'), async (req, res) => {
   try {
     const { deliveryProof, skipEmail } = req.body;
 
@@ -2074,7 +2182,7 @@ router.post('/:id/final-delivery', authenticateToken, requireRoles('OPERATIONS',
       return res.status(404).json({ error: 'Deal not found.' });
     }
 
-    if (deal.stage === 'STAGE_08_FINAL_DOCS_DELIVERED' || deal.stage === 'STAGE_09_CLIENT_HANDOVER') {
+    if (deal.stage === 'STAGE_08_FINAL_DOCS_DELIVERED' || deal.stage === 'STAGE_09_RM_HANDOVER') {
       return res.json({ message: 'Deliverables already marked as delivered to client.', deal });
     }
 

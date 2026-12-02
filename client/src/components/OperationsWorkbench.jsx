@@ -74,8 +74,8 @@ export const EXPERTISE_SECTORS = [
     icon: Award,
     badgeColor: 'bg-emerald-50 text-emerald-700 border-emerald-200',
     description: 'ISO 9001/14001, CE Mark, Halal, GMP, Startup India, MSME/Udyam, Trademark & Compliance',
-    keywords: ['iso', 'certification', 'halal', 'ce', 'gmp', 'startup', 'msme', 'udyam', 'compliance', 'audit', 'trademark', 'incorporation', 'gem'],
-    specialists: ['RONAK DONGA', 'PRUTHVI THAKOR', 'Operation Manager'],
+    keywords: ['iso', 'certification', 'halal', 'ce', 'gmp', 'startup', 'msme', 'udyam', 'gst', 'compliance', 'audit', 'trademark', 'incorporation', 'gem'],
+    specialists: ['RONAK DONGA', 'PRUTHVI THAKOR', 'Akash Prajapati (Accounts)', 'Operation Manager'],
   },
   {
     id: 'PITCH_DECK',
@@ -626,9 +626,10 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
   const fetchOpsData = async () => {
     try {
       setLoading(true);
-      const [dealsRes, teamRes, catalogRes] = await Promise.all([
+      const [dealsRes, opsTeamRes, accountsTeamRes, catalogRes] = await Promise.all([
         api.get('/deals', { params: { roleFilter: 'OPERATIONS' } }),
         api.get('/users', { params: { role: 'OPERATIONS' } }),
+        api.get('/users', { params: { role: 'ACCOUNTS' } }).catch(() => ({ data: { users: [] } })),
         api.get('/deals/services-catalog').catch(() => ({ data: { schemes: [] } })),
       ]);
 
@@ -641,17 +642,23 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
       }
 
       const fetchedDeals = dealsRes.data.deals || [];
-      const fetchedTeam = teamRes.data.users || [];
+      const fetchedTeam = [
+        ...(opsTeamRes.data.users || []),
+        ...(accountsTeamRes.data?.users || []),
+      ];
 
       setDeals(fetchedDeals);
 
       // Merge real users with mock specialist metadata
       const combinedTeam = fetchedTeam.map((u) => {
         const specMeta = MOCK_TEAM_SPECIALISTS.find((s) => s.email === u.email);
+        const isAccountsOps = u.role === 'ACCOUNTS';
         return {
           ...u,
-          sectorId: specMeta?.sectorId,
-          designation: specMeta?.designation || (u.role === 'OPERATIONS' ? 'Operations Specialist' : u.role),
+          sectorId: specMeta?.sectorId || (isAccountsOps ? 'CERTIFICATION' : undefined),
+          designation:
+            specMeta?.designation ||
+            (isAccountsOps ? 'Accounts & MSME/GST Operations' : u.role === 'OPERATIONS' ? 'Operations Specialist' : u.role),
         };
       });
 

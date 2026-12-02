@@ -41,6 +41,7 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
   const [openServiceDropdownIndex, setOpenServiceDropdownIndex] = useState(null);
   const [rowServiceQueries, setRowServiceQueries] = useState({});
   const isEditMode = Boolean(dealToEdit);
+  const isRejectedEdit = isEditMode && Boolean(dealToEdit?.stage?.includes('REJECTED'));
   const [existingDocs, setExistingDocs] = useState([]);
   const [deletedDocIds, setDeletedDocIds] = useState([]);
   const modalBodyRef = useRef(null);
@@ -89,6 +90,7 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
               ],
           services: (dealToEdit.services && dealToEdit.services.length > 0)
             ? dealToEdit.services.map((s) => ({
+                id: s.id,
                 serviceName: s.serviceName,
                 standardAmount: s.standardAmount || s.serviceFee,
                 dealAmount: s.serviceFee,
@@ -629,6 +631,7 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
           const dealFee = parseFloat(s.dealAmount !== undefined ? s.dealAmount : s.serviceFee) || 0;
           const gstFee = calculateGst(dealFee, form.accountName);
           return {
+            id: s.id,
             serviceName: s.serviceName,
             standardAmount: parseFloat(s.standardAmount) || 0,
             dealAmount: dealFee,
@@ -644,7 +647,7 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
         targetDealId = dealToEdit.id;
         await api.put(`/deals/${targetDealId}`, {
           ...payload,
-          resubmit: true,
+          resubmit: isRejectedEdit,
         });
 
         // Delete any documents marked for removal
@@ -698,9 +701,11 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
         });
       }
 
-      if (isEditMode) {
+      if (isRejectedEdit) {
         const targetDept = dealToEdit.stage === 'STAGE_05_LEGAL_REJECTED' ? 'Legal' : 'Accounts';
         toast.success(`Deal #${dealToEdit.dealCode} details updated and re-submitted to ${targetDept} for verification!`);
+      } else if (isEditMode) {
+        toast.success(`Deal #${dealToEdit.dealCode} details updated successfully!`);
       } else {
         toast.success('New deal created successfully! Dispatched to Accounts Desk.');
         if (initialData?.lmsLeadId) {
@@ -729,10 +734,18 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
           <div>
             <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
               <Building className="w-4 h-4 text-slate-700" />
-              {isEditMode ? `Edit & Re-Submit Deal Application — ${dealToEdit.dealCode}` : 'New Deal & Client Onboarding Wizard'}
+              {isRejectedEdit
+                ? `Edit & Re-Submit Deal Application — ${dealToEdit.dealCode}`
+                : isEditMode
+                  ? `Edit Deal Details — ${dealToEdit.dealCode}`
+                  : 'New Deal & Client Onboarding Wizard'}
             </h2>
             <p className="text-xs text-slate-500">
-              {isEditMode ? 'Fix discrepancies, re-enter details, replace documents, and re-submit for verification' : 'Stages 01 – 03: Sales / BDM File Entry'}
+              {isRejectedEdit
+                ? 'Fix discrepancies, re-enter details, replace documents, and re-submit for verification'
+                : isEditMode
+                  ? 'Update client, directors, services, commercial amounts, or documents'
+                  : 'Stages 01 – 03: Sales / BDM File Entry'}
             </p>
           </div>
           <button
@@ -1682,7 +1695,9 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
                 disabled={submitting}
                 className="px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-md text-xs font-semibold transition flex items-center gap-1.5 shadow-sm disabled:opacity-50"
               >
-                {submitting ? (isEditMode ? 'Re-submitting...' : 'Creating Deal...') : (isEditMode ? 'Save Changes & Re-Submit Application' : 'Save & Initialize Deal Record')}
+                {submitting
+                  ? (isRejectedEdit ? 'Re-submitting...' : isEditMode ? 'Saving...' : 'Creating Deal...')
+                  : (isRejectedEdit ? 'Save Changes & Re-Submit Application' : isEditMode ? 'Save Deal Changes' : 'Save & Initialize Deal Record')}
               </button>
             )}
           </div>

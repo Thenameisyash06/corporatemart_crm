@@ -51,16 +51,21 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
   const [previewDoc, setPreviewDoc] = useState(null);
   const [feedback, setFeedback] = useState(null);
 
-  // Legal Agreement upload state
+  // Legal Agreement & Signed Agreement upload state
   const [agreementFile, setAgreementFile] = useState(null);
   const [uploadingAgreement, setUploadingAgreement] = useState(false);
   const [isReplacingAgreement, setIsReplacingAgreement] = useState(false);
   const [isEmailingAgreement, setIsEmailingAgreement] = useState(false);
+  const [uploadingSignedAgreement, setUploadingSignedAgreement] = useState(false);
+
+  // Queue tabs: 'pending' | 'forwarded'
+  const [activeQueueTab, setActiveQueueTab] = useState('pending');
+  const [forwardedAgreementFilter, setForwardedAgreementFilter] = useState('ALL'); // 'ALL' | 'WITH_AGREEMENT' | 'WITHOUT_AGREEMENT'
 
   const fetchLegalQueue = async () => {
     try {
       setLoading(true);
-      const dealsRes = await api.get('/deals', { params: { roleFilter: 'LEGAL' } });
+      const dealsRes = await api.get('/deals', { params: { roleFilter: 'LEGAL', limit: 'all' } });
       setDeals(dealsRes.data.deals);
 
       if (dealsRes.data.deals.length > 0) {
@@ -145,6 +150,38 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
       });
     } finally {
       setUploadingAgreement(false);
+    }
+  };
+
+  const handleUploadSignedAgreement = async (fileParam) => {
+    const fileToUpload = fileParam instanceof File ? fileParam : null;
+    if (!selectedDeal || !fileToUpload) return;
+    try {
+      setUploadingSignedAgreement(true);
+      setFeedback(null);
+      const formData = new FormData();
+      formData.append('file', fileToUpload);
+
+      const res = await api.post(`/deals/${selectedDeal.id}/signed-agreement`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+
+      if (res.data?.deal) {
+        setSelectedDeal(res.data.deal);
+      }
+      setFeedback({
+        type: 'success',
+        message: `Signed agreement "${fileToUpload.name}" stored as signed document (no email sent to client).`,
+      });
+      await fetchLegalQueue();
+      onRefreshParent?.();
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        message: err.response?.data?.error || 'Failed to upload signed agreement.',
+      });
+    } finally {
+      setUploadingSignedAgreement(false);
     }
   };
 
@@ -266,6 +303,39 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
       (d.fileUrl && d.fileUrl === selectedDeal?.legalAgreementUrl) ||
       d.title?.toLowerCase().includes('legal service agreement')
   );
+  const signedAgreementDocs = allDocs.filter(
+    (d) =>
+      d.title?.toLowerCase().includes('signed document') ||
+      d.title?.toLowerCase().includes('signed agreement')
+  );
+  const isDealForwarded = Boolean(
+    selectedDeal &&
+      selectedDeal.stage !== 'STAGE_05_LEGAL_VERIFICATION' &&
+      selectedDeal.stage !== 'STAGE_05_LEGAL_REJECTED'
+  );
+  const pendingQueueDeals = deals.filter(
+    (d) => d.stage === 'STAGE_05_LEGAL_VERIFICATION' || d.stage === 'STAGE_05_LEGAL_REJECTED'
+  );
+  const forwardedQueueDeals = deals.filter(
+    (d) => d.stage !== 'STAGE_05_LEGAL_VERIFICATION' && d.stage !== 'STAGE_05_LEGAL_REJECTED'
+  );
+  const dealHasAgreement = (d) =>
+    Boolean(
+      d?.legalAgreementUrl ||
+        d?.documents?.some(
+          (doc) =>
+            doc.documentType === 'LEGAL_AGREEMENT' ||
+            doc.title?.toLowerCase().includes('legal service agreement')
+        )
+    );
+  const visibleQueueDeals =
+    activeQueueTab === 'forwarded'
+      ? forwardedQueueDeals.filter((d) => {
+          if (forwardedAgreementFilter === 'WITH_AGREEMENT') return dealHasAgreement(d);
+          if (forwardedAgreementFilter === 'WITHOUT_AGREEMENT') return !dealHasAgreement(d);
+          return true;
+        })
+      : pendingQueueDeals;
   const paymentProofDocs = allDocs.filter((d) => d.documentType === 'PAYMENT_PROOF');
   const directorKycDocs = allDocs.filter((d) => ['KYC_PAN', 'KYC_AADHAAR', 'ADDRESS_PROOF'].includes(d.documentType));
   const statutoryDocs = allDocs.filter((d) =>
@@ -283,7 +353,10 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
         'ADDRESS_PROOF',
         'PAYMENT_PROOF',
         'LEGAL_AGREEMENT',
-      ].includes(d.documentType) && d.id !== legalAgreementDoc?.id
+      ].includes(d.documentType) &&
+      d.id !== legalAgreementDoc?.id &&
+      !d.title?.toLowerCase().includes('signed document') &&
+      !d.title?.toLowerCase().includes('signed agreement')
   );
 
   const verifiedDocsCount = allDocs.filter((d) => d.isVerified).length;
@@ -309,13 +382,16 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
 
         <div className="flex items-center space-x-2 text-xs">
           <div className="px-2.5 py-1 rounded-md bg-slate-100 border border-slate-200 text-slate-700 font-medium">
-            {deals.filter((d) => d.stage === 'STAGE_05_LEGAL_VERIFICATION').length} Awaiting Scrutiny
+            {pendingQueueDeals.filter((d) => d.stage === 'STAGE_05_LEGAL_VERIFICATION').length} Awaiting Scrutiny
           </div>
-          {deals.some((d) => d.stage === 'STAGE_05_LEGAL_REJECTED') && (
+          {pendingQueueDeals.some((d) => d.stage === 'STAGE_05_LEGAL_REJECTED') && (
             <div className="px-2.5 py-1 rounded-md bg-rose-50 border border-rose-200 text-rose-700 font-medium">
-              {deals.filter((d) => d.stage === 'STAGE_05_LEGAL_REJECTED').length} Deficiencies
+              {pendingQueueDeals.filter((d) => d.stage === 'STAGE_05_LEGAL_REJECTED').length} Deficiencies
             </div>
           )}
+          <div className="px-2.5 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 font-medium">
+            {forwardedQueueDeals.length} Forwarded
+          </div>
         </div>
       </div>
 
@@ -338,28 +414,90 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 min-h-[640px]">
         {/* LEFT PANE: Queue List (4 cols) */}
         <div className="lg:col-span-4 bg-white border border-slate-200 rounded-xl flex flex-col overflow-hidden shadow-sm">
-          <div className="p-3.5 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
-              Legal Scrutiny Queue ({deals.length})
-            </span>
-            <button
-              onClick={fetchLegalQueue}
-              className="text-xs text-slate-600 hover:text-slate-900 flex items-center gap-1.5 font-medium px-2 py-1 rounded hover:bg-slate-200/60 transition"
-            >
-              <RotateCcw className="w-3.5 h-3.5" /> Refresh
-            </button>
+          <div className="p-3.5 border-b border-slate-200 bg-slate-50/70 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                Legal Queue ({visibleQueueDeals.length})
+              </span>
+              <button
+                onClick={fetchLegalQueue}
+                className="text-xs text-slate-600 hover:text-slate-900 flex items-center gap-1.5 font-medium px-2 py-1 rounded hover:bg-slate-200/60 transition"
+              >
+                <RotateCcw className="w-3.5 h-3.5" /> Refresh
+              </button>
+            </div>
+
+            {/* Pending vs Forwarded Tabs */}
+            <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-lg border border-slate-200 text-xs">
+              <button
+                type="button"
+                onClick={() => setActiveQueueTab('pending')}
+                className={`py-1.5 px-2 rounded-md font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                  activeQueueTab === 'pending'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <span>Pending</span>
+                <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-indigo-100 text-indigo-800">
+                  {pendingQueueDeals.length}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveQueueTab('forwarded')}
+                className={`py-1.5 px-2 rounded-md font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                  activeQueueTab === 'forwarded'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <span>Forwarded</span>
+                <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-800">
+                  {forwardedQueueDeals.length}
+                </span>
+              </button>
+            </div>
+
+            {/* Sub-filter for Forwarded tab: With Agreement vs Without Agreement */}
+            {activeQueueTab === 'forwarded' && (
+              <div className="flex items-center gap-1 text-[11px]">
+                {[
+                  { id: 'ALL', label: `All (${forwardedQueueDeals.length})` },
+                  { id: 'WITH_AGREEMENT', label: `With Agreement (${forwardedQueueDeals.filter(dealHasAgreement).length})` },
+                  { id: 'WITHOUT_AGREEMENT', label: `Without (${forwardedQueueDeals.filter((d) => !dealHasAgreement(d)).length})` },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setForwardedAgreementFilter(opt.id)}
+                    className={`flex-1 py-1 px-1.5 rounded border font-semibold transition cursor-pointer truncate ${
+                      forwardedAgreementFilter === opt.id
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="flex-1 overflow-y-auto divide-y divide-slate-100 p-2.5 space-y-1.5">
-            {deals.length === 0 ? (
+            {visibleQueueDeals.length === 0 ? (
               <div className="p-10 text-center text-slate-400 text-sm">
                 <CheckCircle2 className="w-7 h-7 text-slate-300 mx-auto mb-2" />
-                Queue is clear. No files awaiting legal scrutiny.
+                {activeQueueTab === 'forwarded'
+                  ? 'No forwarded deals match this filter.'
+                  : 'Queue is clear. No files awaiting legal scrutiny.'}
               </div>
             ) : (
-              deals.map((d) => {
+              visibleQueueDeals.map((d) => {
                 const isSelected = selectedDeal?.id === d.id;
                 const isRejected = d.stage === 'STAGE_05_LEGAL_REJECTED';
+                const isForwarded = d.stage !== 'STAGE_05_LEGAL_VERIFICATION' && d.stage !== 'STAGE_05_LEGAL_REJECTED';
+                const hasAgr = dealHasAgreement(d);
 
                 return (
                   <div
@@ -375,15 +513,27 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
                       <span className="font-mono text-xs font-bold text-slate-900 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
                         {d.dealCode}
                       </span>
-                      <span
-                        className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
-                          isRejected
-                            ? 'bg-rose-50 text-rose-700 border-rose-200'
-                            : 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                        }`}
-                      >
-                        {isRejected ? 'Deficiency' : 'Verified by Accts'}
-                      </span>
+                      {isForwarded ? (
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                            hasAgr
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-amber-50 text-amber-800 border-amber-200'
+                          }`}
+                        >
+                          {hasAgr ? 'With Agreement' : 'Without Agreement'}
+                        </span>
+                      ) : (
+                        <span
+                          className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
+                            isRejected
+                              ? 'bg-rose-50 text-rose-700 border-rose-200'
+                              : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                          }`}
+                        >
+                          {isRejected ? 'Deficiency' : 'Verified by Accts'}
+                        </span>
+                      )}
                     </div>
 
                     <div className="font-bold text-sm text-slate-900 mt-2 truncate">
@@ -1013,6 +1163,76 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
                 )}
               </div>
 
+              {/* 5B. SIGNED AGREEMENT (STORED AS SIGNED DOCUMENTS — NO CLIENT EMAIL) */}
+              <div className="bg-slate-50/70 border border-slate-200 rounded-xl p-4.5 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
+                    <FileCheck2 className="w-4 h-4 text-emerald-600" /> Signed Agreement (Signed Documents Vault)
+                  </div>
+                  <span className="px-2.5 py-0.5 rounded-full font-semibold border bg-slate-100 text-slate-600 border-slate-200 text-[11px]">
+                    Internal Record Only • No Client Email
+                  </span>
+                </div>
+
+                {signedAgreementDocs.length > 0 && (
+                  <div className="space-y-2">
+                    {signedAgreementDocs.map((sDoc) => (
+                      <div
+                        key={sDoc.id}
+                        className="p-3 bg-white border border-emerald-200 rounded-lg flex items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="truncate">
+                          <div className="font-bold text-slate-900 truncate">{sDoc.title}</div>
+                          <div className="text-[11px] text-slate-500 font-mono truncate">
+                            {sDoc.fileName}
+                            {sDoc.createdAt ? ` • Uploaded ${new Date(sDoc.createdAt).toLocaleDateString()}` : ''}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handlePreviewDoc(sDoc.id)}
+                          className="px-2.5 py-1 bg-slate-900 hover:bg-slate-800 text-white rounded text-xs font-semibold flex items-center gap-1 shrink-0 cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5" /> Preview
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div>
+                  <input
+                    type="file"
+                    id="signed-agreement-file-input"
+                    accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*"
+                    disabled={uploadingSignedAgreement}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) handleUploadSignedAgreement(file);
+                      e.target.value = '';
+                    }}
+                    className="hidden"
+                  />
+                  <label
+                    htmlFor="signed-agreement-file-input"
+                    className={`border-2 border-dashed rounded-xl p-4 flex items-center justify-center gap-2.5 cursor-pointer transition text-xs font-semibold ${
+                      uploadingSignedAgreement
+                        ? 'border-emerald-400 bg-emerald-50 text-emerald-800 cursor-wait'
+                        : 'border-slate-300 hover:border-slate-400 bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    <UploadCloud className="w-4 h-4 text-slate-500" />
+                    <span>
+                      {uploadingSignedAgreement
+                        ? 'Uploading Signed Agreement...'
+                        : signedAgreementDocs.length > 0
+                          ? 'Upload Another Signed Agreement'
+                          : 'Upload Signed Agreement (Stored as Signed Document)'}
+                    </span>
+                  </label>
+                </div>
+              </div>
+
               {/* 6. LEGAL DECISION CONTROLS */}
               <div className="bg-white border border-slate-200 rounded-xl p-4.5 space-y-3.5 shadow-sm">
                 <div className="flex items-center justify-between">
@@ -1058,47 +1278,60 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
                   </div>
                 </div>
 
-                <div className="space-y-2">
-                  <label className="text-xs text-slate-700 font-medium block">
-                    Deficiency Reason (if returning to BDM):
-                  </label>
-                  <select
-                    onChange={(e) => setDeficiencyNotes(e.target.value)}
-                    className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-slate-800"
-                  >
-                    <option value="">-- Choose standard deficiency reason --</option>
-                    {COMMON_LEGAL_DEFICIENCIES.map((r, i) => (
-                      <option key={i} value={r}>{r}</option>
-                    ))}
-                  </select>
+                {isDealForwarded ? (
+                  <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-900 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                      <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span>
+                        <strong>Already Forwarded:</strong> This deal has passed legal scrutiny ({selectedDeal.stage}) and is currently in the post-legal pipeline. You can still upload a Signed Agreement above.
+                      </span>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="space-y-2">
+                      <label className="text-xs text-slate-700 font-medium block">
+                        Deficiency Reason (if returning to BDM):
+                      </label>
+                      <select
+                        onChange={(e) => setDeficiencyNotes(e.target.value)}
+                        className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-slate-800"
+                      >
+                        <option value="">-- Choose standard deficiency reason --</option>
+                        {COMMON_LEGAL_DEFICIENCIES.map((r, i) => (
+                          <option key={i} value={r}>{r}</option>
+                        ))}
+                      </select>
 
-                  <textarea
-                    rows={2}
-                    value={deficiencyNotes}
-                    onChange={(e) => setDeficiencyNotes(e.target.value)}
-                    placeholder="Describe missing documents, spelling discrepancies, or corrections needed..."
-                    className="w-full bg-white border border-slate-300 rounded-lg p-2.5 text-xs text-slate-800 focus:outline-none focus:border-slate-800"
-                  />
-                </div>
+                      <textarea
+                        rows={2}
+                        value={deficiencyNotes}
+                        onChange={(e) => setDeficiencyNotes(e.target.value)}
+                        placeholder="Describe missing documents, spelling discrepancies, or corrections needed..."
+                        className="w-full bg-white border border-slate-300 rounded-lg p-2.5 text-xs text-slate-800 focus:outline-none focus:border-slate-800"
+                      />
+                    </div>
 
-                <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2.5 border-t border-slate-100">
-                  <button
-                    onClick={handleReject}
-                    disabled={!deficiencyNotes.trim() || actionLoading}
-                    className="w-full sm:w-auto px-4 py-2 bg-white hover:bg-rose-50 text-rose-700 rounded-lg text-xs font-semibold border border-rose-300 transition disabled:opacity-40"
-                  >
-                    Raise Deficiency (Return to BDM)
-                  </button>
+                    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2.5 border-t border-slate-100">
+                      <button
+                        onClick={handleReject}
+                        disabled={!deficiencyNotes.trim() || actionLoading}
+                        className="w-full sm:w-auto px-4 py-2 bg-white hover:bg-rose-50 text-rose-700 rounded-lg text-xs font-semibold border border-rose-300 transition disabled:opacity-40"
+                      >
+                        Raise Deficiency (Return to BDM)
+                      </button>
 
-                  <button
-                    onClick={handleApprove}
-                    disabled={actionLoading}
-                    className="w-full sm:w-auto px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold shadow-sm flex items-center justify-center gap-2 transition disabled:opacity-50"
-                  >
-                    <ShieldCheck className="w-4 h-4" />
-                    <span>Clear Compliance & Forward to Operations (Stage 05)</span>
-                  </button>
-                </div>
+                      <button
+                        onClick={handleApprove}
+                        disabled={actionLoading}
+                        className="w-full sm:w-auto px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold shadow-sm flex items-center justify-center gap-2 transition disabled:opacity-50"
+                      >
+                        <ShieldCheck className="w-4 h-4" />
+                        <span>Clear Compliance & Forward to Operations (Stage 05)</span>
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           ) : (
