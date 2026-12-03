@@ -74,7 +74,12 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
           state: dealToEdit.client?.state || '',
           pincode: dealToEdit.client?.pincode || '',
           remarks: dealToEdit.remarks || '',
-          accountName: dealToEdit.payments?.[0]?.accountName || dealToEdit.receivingAccount || RECEIVING_ACCOUNTS[0],
+          accountName:
+            RECEIVING_ACCOUNTS.find(
+              (acc) =>
+                acc.toLowerCase() ===
+                (dealToEdit.payments?.[0]?.accountName || dealToEdit.receivingAccount || '').trim().toLowerCase()
+            ) || RECEIVING_ACCOUNTS[0],
           cashCollectorName: dealToEdit.payments?.[0]?.cashCollectorName || '',
           directors: (dealToEdit.client?.directors && dealToEdit.client.directors.length > 0)
             ? dealToEdit.client.directors.map((d) => ({
@@ -446,11 +451,10 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
 
   const handleServiceNameChange = (index, serviceName) => {
     const updated = [...form.services];
-    updated[index].isOther = false;
     updated[index].serviceName = serviceName;
     const trimmed = serviceName.trim().toLowerCase();
     const catalogMatch = servicesCatalog.find(
-      (d) => d.name.toLowerCase() === trimmed || trimmed.startsWith(d.name.toLowerCase())
+      (d) => d.name.toLowerCase() === trimmed
     );
     if (catalogMatch) {
       updated[index].standardAmount = catalogMatch.standardAmount;
@@ -467,32 +471,6 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
       standardAmount: std,
       totalAmount: tot,
       amountReceived: clampAmountReceived(prev.amountReceived, tot),
-    }));
-  };
-
-  const handleSelectOtherService = (index, prefillName = '') => {
-    const updated = [...form.services];
-    updated[index] = {
-      ...updated[index],
-      isOther: true,
-      serviceName: prefillName.trim(),
-    };
-    setForm((prev) => ({
-      ...prev,
-      services: updated,
-    }));
-  };
-
-  const handleCustomServiceNameChange = (index, customName) => {
-    const updated = [...form.services];
-    updated[index] = {
-      ...updated[index],
-      isOther: true,
-      serviceName: customName,
-    };
-    setForm((prev) => ({
-      ...prev,
-      services: updated,
     }));
   };
 
@@ -1304,12 +1282,6 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
                 <div className="space-y-3">
                   {form.services.map((s, index) => {
                     const isDropdownOpen = openServiceDropdownIndex === index;
-                    const isCustomService = Boolean(s.isOther) || (
-                      Boolean(s.serviceName) &&
-                      !servicesCatalog.some((c) => c.name.toLowerCase() === s.serviceName.trim().toLowerCase())
-                    );
-                    const displayValue = isCustomService ? 'Other (Custom Service / Scheme)' : (s.serviceName || '');
-                    const query = rowServiceQueries[index] !== undefined ? rowServiceQueries[index] : displayValue;
                     const filterText = (rowServiceQueries[index] || '').trim().toLowerCase();
                     const filteredServices = servicesCatalog.filter((item) =>
                       !filterText ||
@@ -1330,7 +1302,7 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
                           <Search className="w-3.5 h-3.5 text-slate-400 ml-2.5 flex-shrink-0" />
                           <input
                             type="text"
-                            value={query}
+                            value={s.serviceName || ''}
                             onFocus={() => {
                               setOpenServiceDropdownIndex(index);
                               setRowServiceQueries((prev) => ({ ...prev, [index]: '' }));
@@ -1347,20 +1319,22 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
                               const val = e.target.value;
                               setOpenServiceDropdownIndex(index);
                               setRowServiceQueries((prev) => ({ ...prev, [index]: val }));
+                              handleServiceNameChange(index, val);
                             }}
-                            placeholder="Search service (e.g. Private Limited, GST, Trademark)..."
+                            placeholder="Search or type any service / scheme name..."
                             className="w-full bg-transparent px-2 py-1.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none font-medium"
                           />
-                          {(query || isDropdownOpen) && (
+                          {(s.serviceName || isDropdownOpen) && (
                             <button
                               type="button"
                               onMouseDown={(e) => {
                                 e.preventDefault();
+                                handleServiceNameChange(index, '');
                                 setOpenServiceDropdownIndex(index);
                                 setRowServiceQueries((prev) => ({ ...prev, [index]: '' }));
                               }}
                               className="p-1 mr-1 text-slate-400 hover:text-slate-600 rounded"
-                              title="Clear search"
+                              title="Clear service"
                             >
                               <X className="w-3 h-3" />
                             </button>
@@ -1393,48 +1367,10 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
                               </div>
                             ))}
                             {filteredServices.length === 0 && (
-                              <div className="p-2.5 text-center text-slate-500">
-                                No catalog services found matching "{rowServiceQueries[index]}"
+                              <div className="p-3 text-center text-slate-600">
+                                Not in catalog — <span className="font-semibold text-indigo-700">"{s.serviceName}"</span> will be used as a custom service/scheme.
                               </div>
                             )}
-                            <div
-                              onMouseDown={(e) => {
-                                e.preventDefault();
-                                handleSelectOtherService(index, rowServiceQueries[index] || '');
-                                setOpenServiceDropdownIndex(null);
-                                setRowServiceQueries((prev) => {
-                                  const next = { ...prev };
-                                  delete next[index];
-                                  return next;
-                                });
-                              }}
-                              className={`p-2.5 hover:bg-amber-50 cursor-pointer flex items-center justify-between transition group bg-slate-50/70 ${
-                                isCustomService ? 'bg-amber-50' : ''
-                              }`}
-                            >
-                              <div className="pr-3">
-                                <div className="font-bold text-amber-700 group-hover:text-amber-800">
-                                  Other (Custom Service / Scheme)
-                                </div>
-                                <div className="text-[10px] text-slate-500">
-                                  {filterText
-                                    ? `Enter "${rowServiceQueries[index].trim()}" or type a custom service/scheme name`
-                                    : 'Service or scheme not in list? Click to enter manually'}
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        )}
-
-                        {isCustomService && (
-                          <div className="mt-2">
-                            <input
-                              type="text"
-                              value={s.serviceName || ''}
-                              onChange={(e) => handleCustomServiceNameChange(index, e.target.value)}
-                              placeholder="Enter custom service or scheme name *"
-                              className="w-full bg-white border border-amber-400 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-slate-800 focus:ring-1 focus:ring-slate-800 font-medium"
-                            />
                           </div>
                         )}
                       </div>
