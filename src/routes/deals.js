@@ -596,8 +596,8 @@ router.post('/', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, re
       return res.status(400).json({ error: 'Company PAN number is mandatory.' });
     }
 
-    if (!services || services.length === 0) {
-      return res.status(400).json({ error: 'At least one service line item must be selected.' });
+    if (!services || services.length === 0 || services.some((s) => !s.serviceName || !String(s.serviceName).trim())) {
+      return res.status(400).json({ error: 'At least one service line item must be selected and all service names are mandatory.' });
     }
 
     const selectedAccount = (accountName || receivingAccount || 'Corporatemart private limited').trim();
@@ -834,8 +834,8 @@ router.put('/:id', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, 
       return res.status(400).json({ error: 'Company PAN number is mandatory.' });
     }
 
-    if (!services || services.length === 0) {
-      return res.status(400).json({ error: 'At least one service line item must be selected.' });
+    if (!services || services.length === 0 || services.some((s) => !s.serviceName || !String(s.serviceName).trim())) {
+      return res.status(400).json({ error: 'At least one service line item must be selected and all service names are mandatory.' });
     }
 
     const selectedAccount = (accountName || receivingAccount || deal.receivingAccount || 'Corporatemart private limited').trim();
@@ -1480,10 +1480,15 @@ router.post(
 
       if (action === 'APPROVE') {
         const paymentAmount = parseFloat(paymentToVerify.amount);
-        const currentAmountReceived = parseFloat(deal.amountReceived) || 0;
         const totalDealAmount = parseFloat(deal.totalAmount) || 0;
 
-        const newAmountReceived = currentAmountReceived + paymentAmount;
+        // Recompute from verified payments (including this payment) so Tranche 1 or re-verifications never double-count
+        const newAmountReceived = (deal.payments || []).reduce((sum, p) => {
+          if (p.id === paymentToVerify.id || p.status === 'VERIFIED') {
+            return sum + (parseFloat(p.amount) || 0);
+          }
+          return sum;
+        }, 0);
         const newPendingAmount = Math.max(0, totalDealAmount - newAmountReceived);
         const isFullyPaid = newPendingAmount === 0;
 

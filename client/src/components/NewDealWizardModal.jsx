@@ -99,10 +99,10 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
               }))
             : [
                 {
-                  serviceName: DEFAULT_SERVICES[0].name,
-                  standardAmount: DEFAULT_SERVICES[0].standardAmount,
-                  dealAmount: DEFAULT_SERVICES[0].standardAmount,
-                  gstAmount: Math.round((parseFloat(DEFAULT_SERVICES[0].standardAmount) || 0) * 0.18),
+                  serviceName: '',
+                  standardAmount: '',
+                  dealAmount: '',
+                  gstAmount: 0,
                 },
               ],
           standardAmount: String(dealToEdit.standardAmount || ''),
@@ -165,17 +165,14 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
           ],
           services: [
             {
-              serviceName: DEFAULT_SERVICES[0].name,
-              standardAmount: DEFAULT_SERVICES[0].standardAmount,
-              dealAmount: DEFAULT_SERVICES[0].standardAmount,
-              gstAmount: Math.round((parseFloat(DEFAULT_SERVICES[0].standardAmount) || 0) * 0.18),
+              serviceName: '',
+              standardAmount: '',
+              dealAmount: '',
+              gstAmount: 0,
             },
           ],
-          standardAmount: DEFAULT_SERVICES[0].standardAmount,
-          totalAmount: String(
-            (parseFloat(DEFAULT_SERVICES[0].standardAmount) || 0) +
-            Math.round((parseFloat(DEFAULT_SERVICES[0].standardAmount) || 0) * 0.18)
-          ),
+          standardAmount: '0',
+          totalAmount: '0',
           amountReceived: '',
           paymentType: 'PART_PAYMENT',
           paymentMode: 'UPI',
@@ -220,18 +217,15 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
 
     services: [
       {
-        serviceName: DEFAULT_SERVICES[0].name,
-        standardAmount: DEFAULT_SERVICES[0].standardAmount,
-        dealAmount: DEFAULT_SERVICES[0].standardAmount,
-        gstAmount: Math.round((parseFloat(DEFAULT_SERVICES[0].standardAmount) || 0) * 0.18),
+        serviceName: '',
+        standardAmount: '',
+        dealAmount: '',
+        gstAmount: 0,
       },
     ],
 
-    standardAmount: DEFAULT_SERVICES[0].standardAmount,
-    totalAmount: String(
-      (parseFloat(DEFAULT_SERVICES[0].standardAmount) || 0) +
-      Math.round((parseFloat(DEFAULT_SERVICES[0].standardAmount) || 0) * 0.18)
-    ),
+    standardAmount: '0',
+    totalAmount: '0',
     amountReceived: '',
     paymentType: 'PART_PAYMENT',
     paymentMode: 'UPI',
@@ -408,16 +402,13 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
   };
 
   const addService = () => {
-    const catalogItem = DEFAULT_SERVICES[form.services.length % DEFAULT_SERVICES.length] || DEFAULT_SERVICES[0];
-    const stdVal = parseFloat(catalogItem.standardAmount) || 0;
-    const gstVal = calculateGst(stdVal, form.accountName);
     const newServices = [
       ...form.services,
       {
-        serviceName: catalogItem.name,
-        standardAmount: catalogItem.standardAmount,
-        dealAmount: catalogItem.standardAmount,
-        gstAmount: gstVal,
+        serviceName: '',
+        standardAmount: '',
+        dealAmount: '',
+        gstAmount: 0,
       },
     ];
     const { std, tot } = calculateTotals(newServices, form.accountName);
@@ -455,6 +446,7 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
 
   const handleServiceNameChange = (index, serviceName) => {
     const updated = [...form.services];
+    updated[index].isOther = false;
     updated[index].serviceName = serviceName;
     const trimmed = serviceName.trim().toLowerCase();
     const catalogMatch = servicesCatalog.find(
@@ -475,6 +467,32 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
       standardAmount: std,
       totalAmount: tot,
       amountReceived: clampAmountReceived(prev.amountReceived, tot),
+    }));
+  };
+
+  const handleSelectOtherService = (index, prefillName = '') => {
+    const updated = [...form.services];
+    updated[index] = {
+      ...updated[index],
+      isOther: true,
+      serviceName: prefillName.trim(),
+    };
+    setForm((prev) => ({
+      ...prev,
+      services: updated,
+    }));
+  };
+
+  const handleCustomServiceNameChange = (index, customName) => {
+    const updated = [...form.services];
+    updated[index] = {
+      ...updated[index],
+      isOther: true,
+      serviceName: customName,
+    };
+    setForm((prev) => ({
+      ...prev,
+      services: updated,
     }));
   };
 
@@ -569,6 +587,13 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
   };
 
   const validateStep2 = () => {
+    const hasEmptyService = !form.services.length || form.services.some((s) => !s.serviceName || !s.serviceName.trim());
+    if (hasEmptyService) {
+      const msg = 'Please select a service for every service line item.';
+      setError(msg);
+      toast.warning(msg, 'Service Required');
+      return false;
+    }
     if (totalVal <= 0) {
       const msg = 'Total Deal Amount must be greater than ₹0. Please add services.';
       setError(msg);
@@ -1279,7 +1304,12 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
                 <div className="space-y-3">
                   {form.services.map((s, index) => {
                     const isDropdownOpen = openServiceDropdownIndex === index;
-                    const query = rowServiceQueries[index] !== undefined ? rowServiceQueries[index] : (s.serviceName || '');
+                    const isCustomService = Boolean(s.isOther) || (
+                      Boolean(s.serviceName) &&
+                      !servicesCatalog.some((c) => c.name.toLowerCase() === s.serviceName.trim().toLowerCase())
+                    );
+                    const displayValue = isCustomService ? 'Other (Custom Service / Scheme)' : (s.serviceName || '');
+                    const query = rowServiceQueries[index] !== undefined ? rowServiceQueries[index] : displayValue;
                     const filterText = (rowServiceQueries[index] || '').trim().toLowerCase();
                     const filteredServices = servicesCatalog.filter((item) =>
                       !filterText ||
@@ -1294,7 +1324,7 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
                     >
                       <div className="md:col-span-6 relative">
                         <label className="text-[11px] text-slate-600 font-semibold block mb-1">
-                          Service Line Item
+                          Service Line Item <span className="text-rose-500">*</span>
                         </label>
                         <div className="relative flex items-center bg-white border border-slate-300 rounded-lg focus-within:border-slate-800 focus-within:ring-1 focus-within:ring-slate-800 transition">
                           <Search className="w-3.5 h-3.5 text-slate-400 ml-2.5 flex-shrink-0" />
@@ -1363,10 +1393,48 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
                               </div>
                             ))}
                             {filteredServices.length === 0 && (
-                              <div className="p-3 text-center text-slate-500">
-                                No services found matching "{rowServiceQueries[index]}"
+                              <div className="p-2.5 text-center text-slate-500">
+                                No catalog services found matching "{rowServiceQueries[index]}"
                               </div>
                             )}
+                            <div
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                handleSelectOtherService(index, rowServiceQueries[index] || '');
+                                setOpenServiceDropdownIndex(null);
+                                setRowServiceQueries((prev) => {
+                                  const next = { ...prev };
+                                  delete next[index];
+                                  return next;
+                                });
+                              }}
+                              className={`p-2.5 hover:bg-amber-50 cursor-pointer flex items-center justify-between transition group bg-slate-50/70 ${
+                                isCustomService ? 'bg-amber-50' : ''
+                              }`}
+                            >
+                              <div className="pr-3">
+                                <div className="font-bold text-amber-700 group-hover:text-amber-800">
+                                  Other (Custom Service / Scheme)
+                                </div>
+                                <div className="text-[10px] text-slate-500">
+                                  {filterText
+                                    ? `Enter "${rowServiceQueries[index].trim()}" or type a custom service/scheme name`
+                                    : 'Service or scheme not in list? Click to enter manually'}
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+
+                        {isCustomService && (
+                          <div className="mt-2">
+                            <input
+                              type="text"
+                              value={s.serviceName || ''}
+                              onChange={(e) => handleCustomServiceNameChange(index, e.target.value)}
+                              placeholder="Enter custom service or scheme name *"
+                              className="w-full bg-white border border-amber-400 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-slate-800 focus:ring-1 focus:ring-slate-800 font-medium"
+                            />
                           </div>
                         )}
                       </div>
