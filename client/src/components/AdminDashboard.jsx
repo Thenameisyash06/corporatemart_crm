@@ -567,8 +567,6 @@ export default function AdminDashboard({
     }
   };
 
-  const KNOWN_LEADERS = ['jayesh rohit', 'neel boda', 'shashank singhal', 'vishishta dixit', 'yash rathod'];
-
   const isBdmLeader = (user, allBdms = []) => {
     if (!user) return false;
     const name = (user.fullName || '').replace(/\s*\([^)]*\)/g, '').trim().toLowerCase();
@@ -580,7 +578,6 @@ export default function AdminDashboard({
       return mLdr && (mLdr === name || name.includes(mLdr) || mLdr.includes(name));
     });
     if (hasMembers) return true;
-    if (KNOWN_LEADERS.some((kl) => name.includes(kl) || kl.includes(name))) return true;
     return false;
   };
 
@@ -589,11 +586,6 @@ export default function AdminDashboard({
     (data?.bdmPerformance || []).forEach((u) => {
       if (isBdmLeader(u, data?.bdmPerformance || []) && !list.includes(u.fullName)) {
         list.push(u.fullName);
-      }
-    });
-    ['Jayesh Rohit', 'Neel Boda', 'Shashank Singhal', 'Vishishta Dixit', 'Yash Rathod'].forEach((l) => {
-      if ((data?.bdmPerformance || []).some((u) => u.fullName === l) && !list.includes(l)) {
-        list.push(l);
       }
     });
     return list;

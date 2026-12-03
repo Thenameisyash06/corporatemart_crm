@@ -143,8 +143,6 @@ export function exportClientsToCsv(clients, filename = 'CorporateMart_Clients_Di
  * Format BDM team performance for CSV export
  */
 export function exportBdmPerformanceToCsv(bdms, filename = 'CorporateMart_BDM_Performance_Report.csv') {
-  const KNOWN_LEADERS = ['jayesh rohit', 'neel boda', 'shashank singhal', 'vishishta dixit', 'yash rathod'];
-
   const headers = [
     { key: 'fullName', label: 'BDM Name' },
     { key: 'leaderName', label: 'Leader Name' },
@@ -164,7 +162,7 @@ export function exportBdmPerformanceToCsv(bdms, filename = 'CorporateMart_BDM_Pe
     const leaderLower = (b.leaderName || '').replace(/\s*\([^)]*\)/g, '').trim().toLowerCase();
     let displayLeader = 'Management';
 
-    if (b.isLeader || (leaderLower && leaderLower === nameLower) || KNOWN_LEADERS.some((kl) => nameLower.includes(kl) || kl.includes(nameLower))) {
+    if (b.isLeader || (leaderLower && leaderLower === nameLower)) {
       displayLeader = 'Team Leader';
     } else if (b.leaderName && b.leaderName.trim() && leaderLower !== nameLower) {
       displayLeader = b.leaderName.trim();

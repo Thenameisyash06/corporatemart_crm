@@ -30,7 +30,6 @@ const upload = multer({
 // -----------------------------------------------------------------------------
 const LEADERS_LIST = [
   'Jayesh Rohit',
-  'Neel Boda',
   'Shashank Singhal',
   'Vishishta Dixit',
   'Yash Rathod',
@@ -66,7 +65,7 @@ const BDMS_LIST = [
 const BDM_LEADER_MAP = {
   'Sarika Jayesh': 'Jayesh Rohit',
   'Jayesh Rohit': 'Jayesh Rohit',
-  'Neel Boda': 'Neel Boda',
+  'Neel Boda': 'Management',
   'Shashank Singhal': 'Shashank Singhal',
   'Krishna Parmar': 'Vishishta Dixit',
   'Akash Chauhan': 'Vishishta Dixit',

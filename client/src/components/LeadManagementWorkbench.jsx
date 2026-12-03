@@ -50,7 +50,6 @@ import CountryCodePhoneInput from './CountryCodePhoneInput';
 // -----------------------------------------------------------------------------
 export const LMS_LEADERS = [
   'Jayesh Rohit',
-  'Neel Boda',
   'Shashank Singhal',
   'Vishishta Dixit',
   'Yash Rathod',
@@ -86,7 +85,7 @@ export const LMS_BDMS = [
 export const BDM_LEADER_MAP = {
   'Sarika Jayesh': 'Jayesh Rohit',
   'Jayesh Rohit': 'Jayesh Rohit',
-  'Neel Boda': 'Neel Boda',
+  'Neel Boda': 'Management',
   'Shashank Singhal': 'Shashank Singhal',
   'Krishna Parmar': 'Vishishta Dixit',
   'Akash Chauhan': 'Vishishta Dixit',
@@ -237,17 +236,6 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
     return match || currentUser.fullName.replace(/\s*\([^)]*\)/g, '').trim();
   }, [currentUser]);
 
-  // Check if current user is an LMS Leader
-  const matchedLeaderName = useMemo(() => {
-    if (!currentUser?.fullName) return null;
-    const clean = currentUser.fullName.replace(/\s*\([^)]*\)/g, '').trim().toLowerCase();
-    return LMS_LEADERS.find((l) =>
-      clean.includes(l.toLowerCase()) || l.toLowerCase().includes(clean)
-    ) || null;
-  }, [currentUser]);
-
-  const isLeader = Boolean(matchedLeaderName);
-
   // Fetch active users from database to get live stored leaderName mappings
   const [dbUsers, setDbUsers] = useState([]);
 
@@ -261,6 +249,33 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
       })
       .catch(() => {});
   }, []);
+
+  // Check if current user is an LMS Leader from live DB leaderName (falling back to LMS_LEADERS only if unset)
+  const matchedLeaderName = useMemo(() => {
+    if (!currentUser?.fullName) return null;
+    const clean = currentUser.fullName.replace(/\s*\([^)]*\)/g, '').trim().toLowerCase();
+    const cleanBdm = (loggedInBdmName || '').trim().toLowerCase();
+
+    const dbMatch = dbUsers.find((u) => {
+      if (currentUser?.id && u.id === currentUser.id) return true;
+      const uName = (u.fullName || '').replace(/\s*\([^)]*\)/g, '').trim().toLowerCase();
+      return uName && (uName === clean || (cleanBdm && uName === cleanBdm));
+    });
+
+    const liveLeader = (dbMatch?.leaderName || currentUser?.leaderName || '').replace(/\s*\([^)]*\)/g, '').trim().toLowerCase();
+    if (liveLeader) {
+      if (liveLeader === clean || (cleanBdm && liveLeader === cleanBdm)) {
+        return dbMatch?.fullName || loggedInBdmName || currentUser.fullName.replace(/\s*\([^)]*\)/g, '').trim();
+      }
+      return null;
+    }
+
+    return LMS_LEADERS.find((l) =>
+      l !== 'Management' && (clean.includes(l.toLowerCase()) || l.toLowerCase().includes(clean))
+    ) || null;
+  }, [currentUser, dbUsers, loggedInBdmName]);
+
+  const isLeader = Boolean(matchedLeaderName);
 
   // Compute strictly fetched Leader Name from stored user data
   const fetchedLeaderName = useMemo(() => {
