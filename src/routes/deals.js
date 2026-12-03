@@ -1765,6 +1765,55 @@ router.post('/:id/legal-verify', authenticateToken, requireRoles('LEGAL', 'ADMIN
   }
 });
 
+// POST /api/deals/:id/ops-reject - Stage 06: Operations Manager returns file to BDM with discrepancy
+router.post('/:id/ops-reject', authenticateToken, requireRoles('OPERATIONS', 'ADMIN'), async (req, res) => {
+  try {
+    const { notes } = req.body;
+    if (!notes || !String(notes).trim()) {
+      return res.status(400).json({ error: 'Discrepancy reason is mandatory when returning a file to BDM.' });
+    }
+
+    const deal = await prisma.deal.findUnique({
+      where: { id: req.params.id },
+    });
+
+    if (!deal) {
+      return res.status(404).json({ error: 'Deal not found.' });
+    }
+
+    if (deal.stage !== 'STAGE_06_OPERATIONS_PROCESSING') {
+      return res.status(400).json({ error: 'Only deals currently in Operations Processing can be returned to BDM.' });
+    }
+
+    const cleanNotes = String(notes).trim();
+
+    await prisma.deal.update({
+      where: { id: deal.id },
+      data: {
+        stage: 'STAGE_05_LEGAL_REJECTED',
+        isLegalVerified: false,
+        currentDiscrepancy: cleanNotes,
+      },
+    });
+
+    await recordAuditLog({
+      dealId: deal.id,
+      userId: req.user.id,
+      action: 'OPS_REJECTED_TO_BDM',
+      fromStage: deal.stage,
+      toStage: 'STAGE_05_LEGAL_REJECTED',
+      remarks: `Operations Manager ${req.user.fullName} returned file to BDM with discrepancy: ${cleanNotes}`,
+    });
+
+    return res.json({
+      message: 'File returned to BDM with discrepancy. After BDM correction, it will go back to Legal for re-verification.',
+    });
+  } catch (error) {
+    console.error('Ops reject error:', error);
+    return res.status(500).json({ error: 'Failed to return file to BDM.' });
+  }
+});
+
 // -----------------------------------------------------------------------------
 // POST /api/deals/:id/legal-agreement - Upload Legal Service Agreement
 // Stored in Supabase/Storage vault & queued for automatic client email after handover

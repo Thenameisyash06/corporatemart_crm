@@ -606,6 +606,9 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
   const [isUploadingDoc, setIsUploadingDoc] = useState(false);
   const [previewDoc, setPreviewDoc] = useState(null);
   const [isEmailingCerts, setIsEmailingCerts] = useState(false);
+  const [rejectModalDeal, setRejectModalDeal] = useState(null);
+  const [rejectNotes, setRejectNotes] = useState('');
+  const [rejectSubmitting, setRejectSubmitting] = useState(false);
 
   // Dynamic Deliverable Input Slots (default: 1 slot)
   const [deliverableSlots, setDeliverableSlots] = useState([
@@ -1135,6 +1138,35 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
       setFeedback({ type: 'error', message: err.response?.data?.error || 'Delivery dispatch failed.' });
     } finally {
       setActionLoading(false);
+    }
+  };
+
+  const handleReturnToBdm = async () => {
+    if (!rejectModalDeal) return;
+    if (!rejectNotes.trim()) {
+      toast.warning('Please enter the discrepancy reason before returning to BDM.', 'Discrepancy Reason Required');
+      return;
+    }
+    setRejectSubmitting(true);
+    try {
+      const res = await api.post(`/deals/${rejectModalDeal.id}/ops-reject`, {
+        notes: rejectNotes.trim(),
+      });
+      toast.success(res.data?.message || 'File returned to BDM with discrepancy.', 'Returned to BDM');
+      setFeedback({
+        type: 'success',
+        message: `${rejectModalDeal.dealCode} returned to BDM with discrepancy.`,
+      });
+      setRejectModalDeal(null);
+      setRejectNotes('');
+      await fetchOpsData();
+      if (onRefreshParent) onRefreshParent();
+    } catch (err) {
+      const msg = err.response?.data?.error || 'Failed to return file to BDM.';
+      toast.error(msg);
+      setFeedback({ type: 'error', message: msg });
+    } finally {
+      setRejectSubmitting(false);
     }
   };
 
@@ -2920,6 +2952,23 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                               {svc.companyName}
                             </div>
                             <div className="text-[11px] text-slate-500">{svc.clientName}</div>
+                            {isManager && svc.dealStage === 'STAGE_06_OPERATIONS_PROCESSING' && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setRejectModalDeal({
+                                    id: svc.dealId,
+                                    dealCode: svc.dealCode,
+                                    companyName: svc.companyName,
+                                  });
+                                  setRejectNotes('');
+                                }}
+                                className="mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[10px] font-semibold transition cursor-pointer"
+                                title="Return this deal to BDM with a discrepancy"
+                              >
+                                <RotateCcw className="w-3 h-3" /> Back to BDM
+                              </button>
+                            )}
                           </td>
 
                           {/* Service Task & Sector */}
@@ -3274,12 +3323,30 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                     </p>
                   </div>
 
-                  <button
-                    onClick={() => onOpenDossier(activeDossierDeal.id)}
-                    className="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-md border border-slate-300 flex items-center gap-1.5 transition shadow-xs cursor-pointer"
-                  >
-                    <Eye className="w-4 h-4" /> View Full Dossier
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {isManager && activeDossierDeal.stage === 'STAGE_06_OPERATIONS_PROCESSING' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRejectModalDeal({
+                            id: activeDossierDeal.id,
+                            dealCode: activeDossierDeal.dealCode,
+                            companyName: activeDossierDeal.client?.companyName || 'N/A',
+                          });
+                          setRejectNotes('');
+                        }}
+                        className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold rounded-md border border-rose-200 flex items-center gap-1.5 transition shadow-xs cursor-pointer"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" /> Back to BDM (Discrepancy)
+                      </button>
+                    )}
+                    <button
+                      onClick={() => onOpenDossier(activeDossierDeal.id)}
+                      className="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-md border border-slate-300 flex items-center gap-1.5 transition shadow-xs cursor-pointer"
+                    >
+                      <Eye className="w-4 h-4" /> View Full Dossier
+                    </button>
+                  </div>
                 </div>
 
                 {/* SERVICES IN THIS DEAL (SHOW ONLY MANAGER'S PERSONAL ASSIGNED TASKS) */}
@@ -3548,6 +3615,67 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                 Select an operations file to track filings.
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* RETURN TO BDM WITH DISCREPANCY MODAL */}
+      {rejectModalDeal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-md overflow-hidden shadow-2xl">
+            <div className="p-4 border-b border-slate-200 bg-rose-50 flex items-center justify-between">
+              <div className="flex items-center gap-2 text-rose-900 font-bold text-sm">
+                <RotateCcw className="w-4 h-4 text-rose-600" />
+                <span>Return to BDM with Discrepancy</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRejectModalDeal(null)}
+                className="text-slate-400 hover:text-slate-700 text-sm font-bold px-1.5"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="p-4 space-y-3 text-xs">
+              <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg">
+                <div className="font-mono font-bold text-slate-800">{rejectModalDeal.dealCode}</div>
+                <div className="font-semibold text-slate-900 mt-0.5">{rejectModalDeal.companyName}</div>
+              </div>
+              <p className="text-slate-600 leading-relaxed">
+                This will send the file back to the BDM to fix the discrepancy. Once the BDM corrects and re-submits it, it will route to Legal for re-verification before returning to Operations.
+              </p>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">
+                  Discrepancy Reason <span className="text-rose-500">*</span>
+                </label>
+                <textarea
+                  rows={3}
+                  value={rejectNotes}
+                  onChange={(e) => setRejectNotes(e.target.value)}
+                  placeholder="Describe what Legal/BDM needs to fix (e.g., incorrect service, missing KYC, wrong client details)..."
+                  className="w-full border border-slate-300 rounded-lg p-2.5 text-xs text-slate-900 focus:outline-none focus:border-rose-500 focus:ring-1 focus:ring-rose-500"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setRejectModalDeal(null)}
+                  disabled={rejectSubmitting}
+                  className="px-3.5 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleReturnToBdm}
+                  disabled={rejectSubmitting || !rejectNotes.trim()}
+                  className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>{rejectSubmitting ? 'Returning...' : 'Send Back to BDM'}</span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
