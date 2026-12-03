@@ -593,6 +593,19 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
                 </button>
               </div>
 
+              {selectedDeal.currentDiscrepancy && (
+                <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-900 flex items-start gap-2.5">
+                  <AlertCircle className="w-4 h-4 text-rose-600 mt-0.5 flex-shrink-0" />
+                  <div>
+                    <div className="font-bold">Returned from Operations with Discrepancy:</div>
+                    <div className="mt-0.5">{selectedDeal.currentDiscrepancy}</div>
+                    <div className="text-[11px] text-rose-700 mt-1">
+                      If this requires BDM correction, use &quot;Raise Deficiency / Return to BDM&quot; below.
+                    </div>
+                  </div>
+                </div>
+              )}
+
 
 
               {/* 1. COMPLETE CLIENT & ENTITY PROFILE (FILLED BY BDM) */}

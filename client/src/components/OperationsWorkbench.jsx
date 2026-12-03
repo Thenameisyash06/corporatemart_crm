@@ -630,7 +630,7 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
     try {
       setLoading(true);
       const [dealsRes, opsTeamRes, accountsTeamRes, catalogRes] = await Promise.all([
-        api.get('/deals', { params: { roleFilter: 'OPERATIONS' } }),
+        api.get('/deals', { params: { roleFilter: 'OPERATIONS', limit: 'all' } }),
         api.get('/users', { params: { role: 'OPERATIONS' } }),
         api.get('/users', { params: { role: 'ACCOUNTS' } }).catch(() => ({ data: { users: [] } })),
         api.get('/deals/services-catalog').catch(() => ({ data: { schemes: [] } })),
@@ -1144,7 +1144,7 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
   const handleReturnToBdm = async () => {
     if (!rejectModalDeal) return;
     if (!rejectNotes.trim()) {
-      toast.warning('Please enter the discrepancy reason before returning to BDM.', 'Discrepancy Reason Required');
+      toast.warning('Please enter the discrepancy reason before returning to Legal.', 'Discrepancy Reason Required');
       return;
     }
     setRejectSubmitting(true);
@@ -1152,17 +1152,17 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
       const res = await api.post(`/deals/${rejectModalDeal.id}/ops-reject`, {
         notes: rejectNotes.trim(),
       });
-      toast.success(res.data?.message || 'File returned to BDM with discrepancy.', 'Returned to BDM');
+      toast.success(res.data?.message || 'File returned to Legal with discrepancy.', 'Returned to Legal');
       setFeedback({
         type: 'success',
-        message: `${rejectModalDeal.dealCode} returned to BDM with discrepancy.`,
+        message: `${rejectModalDeal.dealCode} returned to Legal with discrepancy.`,
       });
       setRejectModalDeal(null);
       setRejectNotes('');
       await fetchOpsData();
       if (onRefreshParent) onRefreshParent();
     } catch (err) {
-      const msg = err.response?.data?.error || 'Failed to return file to BDM.';
+      const msg = err.response?.data?.error || 'Failed to return file to Legal.';
       toast.error(msg);
       setFeedback({ type: 'error', message: msg });
     } finally {
@@ -2964,9 +2964,9 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                                   setRejectNotes('');
                                 }}
                                 className="mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[10px] font-semibold transition cursor-pointer"
-                                title="Return this deal to BDM with a discrepancy"
+                                title="Return this deal to Legal with a discrepancy"
                               >
-                                <RotateCcw className="w-3 h-3" /> Back to BDM
+                                <RotateCcw className="w-3 h-3" /> Back to Legal
                               </button>
                             )}
                           </td>
@@ -3337,7 +3337,7 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                         }}
                         className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold rounded-md border border-rose-200 flex items-center gap-1.5 transition shadow-xs cursor-pointer"
                       >
-                        <RotateCcw className="w-3.5 h-3.5" /> Back to BDM (Discrepancy)
+                        <RotateCcw className="w-3.5 h-3.5" /> Back to Legal (Discrepancy)
                       </button>
                     )}
                     <button
@@ -3619,14 +3619,14 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
         </div>
       )}
 
-      {/* RETURN TO BDM WITH DISCREPANCY MODAL */}
+      {/* RETURN TO LEGAL WITH DISCREPANCY MODAL */}
       {rejectModalDeal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
           <div className="bg-white border border-slate-200 rounded-xl w-full max-w-md overflow-hidden shadow-2xl">
             <div className="p-4 border-b border-slate-200 bg-rose-50 flex items-center justify-between">
               <div className="flex items-center gap-2 text-rose-900 font-bold text-sm">
                 <RotateCcw className="w-4 h-4 text-rose-600" />
-                <span>Return to BDM with Discrepancy</span>
+                <span>Return to Legal with Discrepancy</span>
               </div>
               <button
                 type="button"
@@ -3642,7 +3642,7 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                 <div className="font-semibold text-slate-900 mt-0.5">{rejectModalDeal.companyName}</div>
               </div>
               <p className="text-slate-600 leading-relaxed">
-                This will send the file back to the BDM to fix the discrepancy. Once the BDM corrects and re-submits it, it will route to Legal for re-verification before returning to Operations.
+                This will send the file back to the Legal desk to review the discrepancy. If BDM corrections are needed, Legal can send it back to the BDM.
               </p>
               <div>
                 <label className="block font-bold text-slate-700 mb-1">
@@ -3652,7 +3652,7 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                   rows={3}
                   value={rejectNotes}
                   onChange={(e) => setRejectNotes(e.target.value)}
-                  placeholder="Describe what Legal/BDM needs to fix (e.g., incorrect service, missing KYC, wrong client details)..."
+                  placeholder="Describe the discrepancy for Legal / BDM (e.g., wrong service, missing KYC, forwarded by mistake)..."
                   className="w-full border border-slate-300 rounded-lg p-2.5 text-xs text-slate-900 focus:outline-none focus:border-rose-500 focus:ring-1 focus:ring-rose-500"
                 />
               </div>
@@ -3672,7 +3672,7 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                   className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold flex items-center gap-1.5 disabled:opacity-50"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>{rejectSubmitting ? 'Returning...' : 'Send Back to BDM'}</span>
+                  <span>{rejectSubmitting ? 'Returning...' : 'Send Back to Legal'}</span>
                 </button>
               </div>
             </div>
