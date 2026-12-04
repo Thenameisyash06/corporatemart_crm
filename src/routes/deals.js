@@ -973,6 +973,16 @@ router.put('/:id', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, 
         : (transactionReference && transactionReference.trim() ? transactionReference.trim().toUpperCase() : `${(paymentMode || 'Online').toUpperCase()} - ${selectedAccount.toUpperCase()}`);
 
       const tranche1 = deal.payments.find((p) => p.trancheNumber === 1);
+      const prevTranche1Amount = tranche1 ? parseFloat(tranche1.amount) || 0 : parseFloat(deal.amountReceived) || 0;
+      const prevTotalAmount = parseFloat(deal.totalAmount) || 0;
+      const tranche1AmountChanged = Math.abs(receivedVal - prevTranche1Amount) > 0.01;
+      const totalAmountChanged = Math.abs(totalVal - prevTotalAmount) > 0.01;
+      const accountChanged = selectedAccount.toUpperCase() !== (deal.receivingAccount || '').toUpperCase();
+      const needsAccountsReverification =
+        (resubmit && newStage === 'STAGE_04_ACCOUNTS_VERIFICATION') ||
+        tranche1AmountChanged ||
+        accountChanged;
+
       if (tranche1) {
         await tx.payment.update({
           where: { id: tranche1.id },
@@ -983,7 +993,10 @@ router.put('/:id', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, 
             transactionReference: finalTxRef,
             accountName: selectedAccount.toUpperCase(),
             cashCollectorName: isCashPayment ? cashCollectorName.trim().toUpperCase() : null,
-            status: (resubmit && newStage === 'STAGE_04_ACCOUNTS_VERIFICATION') ? 'PENDING_VERIFICATION' : tranche1.status,
+            status: needsAccountsReverification ? 'PENDING_VERIFICATION' : tranche1.status,
+            ...(needsAccountsReverification
+              ? { verifiedById: null, verifiedAt: null, verificationNotes: null }
+              : {}),
             remarks: (paymentRemarks || remarks || '').trim().toUpperCase() || null,
           },
         });
@@ -994,6 +1007,17 @@ router.put('/:id', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, 
         .reduce((sum, p) => sum + (parseFloat(p.amount) || 0), 0);
       const totalReceivedAll = receivedVal + otherVerifiedTranchesTotal;
       const finalPendingVal = Math.max(0, totalVal - totalReceivedAll);
+
+      // If BDM changed Tranche 1 amount, total deal amount, or settled the full deal, clear stale unverified Tranche 2+ entries
+      if (tranche1AmountChanged || totalAmountChanged || finalPendingVal <= 0) {
+        await tx.payment.deleteMany({
+          where: {
+            dealId: deal.id,
+            trancheNumber: { gt: 1 },
+            status: 'PENDING_VERIFICATION',
+          },
+        });
+      }
 
       // 5. Update Deal Record
       const updated = await tx.deal.update({
@@ -1010,7 +1034,9 @@ router.put('/:id', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, 
           bdmHandoverAt: resubmit ? new Date() : deal.bdmHandoverAt,
           stage: newStage,
           currentDiscrepancy: discrepancyCleared,
-          isAccountsVerified: (resubmit && newStage === 'STAGE_04_ACCOUNTS_VERIFICATION') ? false : deal.isAccountsVerified,
+          isAccountsVerified: needsAccountsReverification ? false : deal.isAccountsVerified,
+          accountsVerifiedAt: needsAccountsReverification ? null : deal.accountsVerifiedAt,
+          accountsVerifiedById: needsAccountsReverification ? null : deal.accountsVerifiedById,
           isLegalVerified: (resubmit && (newStage === 'STAGE_04_ACCOUNTS_VERIFICATION' || newStage === 'STAGE_05_LEGAL_VERIFICATION')) ? false : deal.isLegalVerified,
           coBdms: {
             set: validCoBdmIds.map((id) => ({ id })),
@@ -1176,7 +1202,11 @@ router.post('/:id/accounts-verify', authenticateToken, requireRoles('ACCOUNTS', 
             pendingAmount: recomputedPendingAmount,
             paymentType: recomputedPendingAmount === 0 ? 'FULL_PAYMENT' : 'PART_PAYMENT',
             ...(dealRemarkUpdate ? { remarks: dealRemarkUpdate } : {}),
-            stage: 'STAGE_05_LEGAL_VERIFICATION',
+            stage:
+              deal.isLegalVerified &&
+              ['STAGE_06_OPERATIONS_PROCESSING', 'STAGE_07_SERVICE_COMPLETED', 'STAGE_08_FINAL_DOCS_DELIVERED', 'STAGE_09_RM_HANDOVER', 'CLOSED'].includes(deal.stage)
+                ? deal.stage
+                : 'STAGE_05_LEGAL_VERIFICATION',
             currentDiscrepancy: null,
           },
         }),

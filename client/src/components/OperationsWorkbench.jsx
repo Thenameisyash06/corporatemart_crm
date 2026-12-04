@@ -660,6 +660,7 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
   const [selectedStatusFilter, setSelectedStatusFilter] = useState('ACTIVE');
   const [selectedAssigneeFilter, setSelectedAssigneeFilter] = useState('ALL');
   const [selectedUrgencyFilter, setSelectedUrgencyFilter] = useState('ALL'); // 'ALL' | 'OVERDUE' | 'DUE_48H' | 'THIS_WEEK'
+  const [selectedAllocationDate, setSelectedAllocationDate] = useState(''); // 'YYYY-MM-DD' allocation arrival date filter
 
   // Fetch Deals and Operations Users
   const fetchOpsData = async () => {
@@ -769,6 +770,11 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
         else if (daysLeft === 1) deadlineStatus = 'Due Tomorrow';
         else if (daysLeft > 1) deadlineStatus = `${daysLeft} days left`;
 
+        const allocationReceivedAt = d.operationsStartedAt || d.legalVerifiedAt || s.createdAt || d.createdAt;
+        const allocationDateKey = allocationReceivedAt
+          ? new Date(allocationReceivedAt).toLocaleDateString('en-CA')
+          : '';
+
         list.push({
           ...s,
           dealId: d.id,
@@ -783,6 +789,8 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
           isOverdue,
           daysLeft,
           deadlineStatus,
+          allocationReceivedAt,
+          allocationDateKey,
           deal: d,
         });
       });
@@ -960,6 +968,11 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
         if (s.daysLeft === null || s.daysLeft < 0 || s.daysLeft > 7) return false;
       }
 
+      // Allocation Arrival Date Filter
+      if (selectedAllocationDate && s.allocationDateKey !== selectedAllocationDate) {
+        return false;
+      }
+
       // Search
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
@@ -975,7 +988,7 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
 
       return true;
     });
-  }, [allServices, selectedSectorFilter, selectedStatusFilter, selectedAssigneeFilter, selectedUrgencyFilter, searchQuery, currentUser]);
+  }, [allServices, selectedSectorFilter, selectedStatusFilter, selectedAssigneeFilter, selectedUrgencyFilter, selectedAllocationDate, searchQuery, currentUser]);
 
   // ---------------------------------------------------------------------------
   // TEAM CAPACITY & WORKLOAD METRICS
@@ -2895,6 +2908,28 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                 />
               </div>
 
+              {/* Allocation Date Filter */}
+              <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
+                <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <input
+                  type="date"
+                  value={selectedAllocationDate}
+                  onChange={(e) => setSelectedAllocationDate(e.target.value)}
+                  title="Filter by date service came for allocation"
+                  className="bg-transparent text-xs text-slate-700 font-medium focus:outline-none"
+                />
+                {selectedAllocationDate && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedAllocationDate('')}
+                    className="text-[11px] font-bold text-slate-400 hover:text-rose-600 px-1 cursor-pointer"
+                    title="Clear date filter"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+
               {/* Status Filter */}
               <select
                 value={selectedStatusFilter}
@@ -3011,6 +3046,18 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                               {svc.companyName}
                             </div>
                             <div className="text-[11px] text-slate-500">{svc.clientName}</div>
+                            {svc.allocationReceivedAt && (
+                              <div className="text-[10px] text-slate-500 font-mono mt-1">
+                                Allocated Queue: {new Date(svc.allocationReceivedAt).toLocaleString('en-IN', {
+                                  day: '2-digit',
+                                  month: 'short',
+                                  year: 'numeric',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                  hour12: true,
+                                })}
+                              </div>
+                            )}
                             {isManager && svc.dealStage === 'STAGE_06_OPERATIONS_PROCESSING' && (
                               <button
                                 type="button"
