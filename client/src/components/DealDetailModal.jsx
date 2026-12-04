@@ -789,6 +789,135 @@ export default function DealDetailModal({ dealId, isOpen, onClose, currentUser, 
                     </span>
                   </div>
                 </div>
+
+                {/* Detailed Workflow & Verification Timestamps */}
+                {(() => {
+                  const fmtTs = (dt) =>
+                    dt
+                      ? new Date(dt).toLocaleString('en-IN', {
+                          day: '2-digit',
+                          month: 'short',
+                          year: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          hour12: true,
+                        })
+                      : null;
+
+                  const getServiceAssignedAt = (svc) => {
+                    if (!svc?.assignedOpsUserId) return null;
+                    const logs = deal.auditLogs || [];
+                    const svcNameLower = (svc.serviceName || '').toLowerCase();
+                    const assignLog =
+                      logs.find(
+                        (l) =>
+                          l.action === 'SERVICE_MILESTONE_UPDATED' &&
+                          (l.remarks || '').toLowerCase().includes(svcNameLower) &&
+                          (l.remarks || '').toLowerCase().includes('assigned to:')
+                      ) ||
+                      logs.find(
+                        (l) =>
+                          (l.action === 'OPS_ASSIGNED' || l.action === 'SERVICE_MILESTONE_UPDATED') &&
+                          (l.remarks || '').toLowerCase().includes(svcNameLower)
+                      );
+                    return assignLog?.createdAt || svc.updatedAt || deal.operationsStartedAt;
+                  };
+
+                  return (
+                    <div className="pt-3 border-t border-slate-200 space-y-2.5 text-xs">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5 text-slate-400" />
+                        <span>Workflow & Verification Timestamps</span>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                        {/* 1. Deal Created */}
+                        <div className="p-3 bg-slate-50/80 border border-slate-200 rounded-lg">
+                          <div className="text-[11px] font-semibold text-slate-500">Deal Created</div>
+                          <div className="font-mono font-bold text-slate-900 mt-0.5">
+                            {fmtTs(deal.createdAt) || 'N/A'}
+                          </div>
+                          <div className="text-[11px] text-slate-600 mt-0.5">
+                            By {deal.bdm?.fullName || 'BDM'}
+                          </div>
+                        </div>
+
+                        {/* 2. Legal Verified */}
+                        <div className="p-3 bg-slate-50/80 border border-slate-200 rounded-lg">
+                          <div className="text-[11px] font-semibold text-slate-500">Legal Verification</div>
+                          <div className="font-mono font-bold text-slate-900 mt-0.5">
+                            {deal.isLegalVerified && deal.legalVerifiedAt
+                              ? fmtTs(deal.legalVerifiedAt)
+                              : 'Pending Scrutiny'}
+                          </div>
+                          {deal.isLegalVerified && deal.legalVerifiedBy?.fullName && (
+                            <div className="text-[11px] text-emerald-700 mt-0.5">
+                              Verified by {deal.legalVerifiedBy.fullName}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* 3. Accounts Tranche Verifications */}
+                        <div className="p-3 bg-slate-50/80 border border-slate-200 rounded-lg space-y-1">
+                          <div className="text-[11px] font-semibold text-slate-500">
+                            Accounts Tranche Verifications
+                          </div>
+                          {(!deal.payments || deal.payments.length === 0) ? (
+                            <div className="text-slate-400">No payment tranches</div>
+                          ) : (
+                            deal.payments.map((p) => (
+                              <div key={p.id} className="flex items-center justify-between gap-2 text-[11px]">
+                                <span className="font-semibold text-slate-800">
+                                  Tranche #{p.trancheNumber} (₹{Number(p.amount).toLocaleString('en-IN')})
+                                </span>
+                                <span className={`font-mono ${p.status === 'VERIFIED' ? 'text-emerald-700 font-semibold' : 'text-amber-700'}`}>
+                                  {p.status === 'VERIFIED' && p.verifiedAt
+                                    ? `${fmtTs(p.verifiedAt)}${p.verifiedBy?.fullName ? ` (${p.verifiedBy.fullName})` : ''}`
+                                    : 'Pending'}
+                                </span>
+                              </div>
+                            ))
+                          )}
+                        </div>
+
+                        {/* 4 & 5. Operations Assignment & Completion per Service */}
+                        <div className="p-3 bg-slate-50/80 border border-slate-200 rounded-lg space-y-1.5">
+                          <div className="text-[11px] font-semibold text-slate-500">
+                            Operations Assignment & Completion
+                          </div>
+                          {(!deal.services || deal.services.length === 0) ? (
+                            <div className="text-slate-400">No services</div>
+                          ) : (
+                            deal.services.map((svc) => {
+                              const assignedTs = getServiceAssignedAt(svc);
+                              return (
+                                <div key={svc.id} className="text-[11px] border-t first:border-t-0 border-slate-200/70 pt-1 first:pt-0">
+                                  <div className="font-semibold text-slate-900 truncate">{svc.serviceName}</div>
+                                  <div className="flex flex-wrap items-center justify-between gap-x-2 text-slate-600 mt-0.5">
+                                    <span>
+                                      Assigned: <strong className="text-slate-800">{svc.assignedOpsUser?.fullName || 'Unassigned'}</strong>
+                                      {assignedTs ? ` • ${fmtTs(assignedTs)}` : ''}
+                                    </span>
+                                  </div>
+                                  <div className="text-slate-600">
+                                    Completion:{' '}
+                                    {svc.status === 'COMPLETED' && svc.completedAt ? (
+                                      <span className="font-mono font-semibold text-emerald-700">
+                                        {fmtTs(svc.completedAt)}
+                                      </span>
+                                    ) : (
+                                      <span className="text-amber-700 font-medium">{svc.status}</span>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Client Profile & Registration Information Card */}
@@ -972,6 +1101,19 @@ export default function DealDetailModal({ dealId, isOpen, onClose, currentUser, 
                                 </span>
                               )}
                             </div>
+                            {p.status === 'VERIFIED' && p.verifiedAt && (
+                              <div className="text-emerald-700 font-semibold">
+                                Verified: {new Date(p.verifiedAt).toLocaleString('en-IN', {
+                                  day: '2-digit',
+                                  month: 'short',
+                                  year: 'numeric',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                  hour12: true,
+                                })}
+                                {p.verifiedBy?.fullName ? ` by ${p.verifiedBy.fullName}` : ''}
+                              </div>
+                            )}
                             {p.verificationNotes && <div className="text-slate-500">Accounts Note: {p.verificationNotes}</div>}
                           </div>
                           {(p.remarks || (p.trancheNumber === 1 && deal.remarks)) && (
@@ -1083,6 +1225,23 @@ export default function DealDetailModal({ dealId, isOpen, onClose, currentUser, 
                         {svc.govtFee && (
                           <span className="text-slate-400">
                             • GST: ₹{Number(svc.govtFee).toLocaleString('en-IN')}
+                          </span>
+                        )}
+                        {svc.assignedOpsUser?.fullName && (
+                          <span className="text-slate-600">
+                            • Assigned: <strong>{svc.assignedOpsUser.fullName}</strong>
+                          </span>
+                        )}
+                        {svc.status === 'COMPLETED' && svc.completedAt && (
+                          <span className="text-emerald-700 font-semibold font-mono">
+                            • Completed: {new Date(svc.completedAt).toLocaleString('en-IN', {
+                              day: '2-digit',
+                              month: 'short',
+                              year: 'numeric',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                              hour12: true,
+                            })}
                           </span>
                         )}
                       </div>

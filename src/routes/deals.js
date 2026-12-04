@@ -2220,11 +2220,15 @@ router.patch('/:id/services/:serviceId', authenticateToken, requireRoles('OPERAT
       ? ` Deal Amount updated to ₹${updateData.serviceFee.toLocaleString('en-IN')}.${newDealTotal !== null ? ` New Deal Total: ₹${newDealTotal.toLocaleString('en-IN')}.` : ''}`
       : '';
 
+    const assignMsg = updateData.assignedOpsUserId !== undefined
+      ? ` Assigned to: ${updatedService.assignedOpsUser?.fullName || 'Unassigned'}.`
+      : '';
+
     await recordAuditLog({
       dealId: req.params.id,
       userId: req.user.id,
       action: 'SERVICE_MILESTONE_UPDATED',
-      remarks: `Service "${updatedService.serviceName}" updated.${updateData.status ? ` Status: ${updatedService.status}.` : ''}${feeMsg}`,
+      remarks: `Service "${updatedService.serviceName}" updated.${assignMsg}${updateData.status ? ` Status: ${updatedService.status}.` : ''}${feeMsg}`,
     });
 
     if (updateData.status === 'COMPLETED') {

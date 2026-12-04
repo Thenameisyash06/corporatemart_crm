@@ -105,6 +105,18 @@ export default function DealsTable({
                         </span>
                       )}
                     </div>
+                    {deal.createdAt && (
+                      <div className="text-[10px] text-slate-400 font-mono mt-1 whitespace-nowrap">
+                        Created: {new Date(deal.createdAt).toLocaleString('en-IN', {
+                          day: '2-digit',
+                          month: 'short',
+                          year: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          hour12: true,
+                        })}
+                      </div>
+                    )}
                   </td>
 
                   {/* Company & Client */}
