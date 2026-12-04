@@ -91,7 +91,6 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
               }))
             : [
                 { name: '', din: '', pan: '', email: '', phone: '' },
-                { name: '', din: '', pan: '', email: '', phone: '' },
               ],
           services: (dealToEdit.services && dealToEdit.services.length > 0)
             ? dealToEdit.services.map((s) => ({
@@ -142,7 +141,6 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
               din: '',
               pan: '',
             },
-            { name: '', din: '', pan: '', email: '', phone: '' },
           ],
         }));
         setExistingDocs([]);
@@ -174,7 +172,6 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
           accountName: RECEIVING_ACCOUNTS[0],
           cashCollectorName: '',
           directors: [
-            { name: '', din: '', pan: '', email: '', phone: '' },
             { name: '', din: '', pan: '', email: '', phone: '' },
           ],
           services: [
@@ -231,7 +228,6 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
     cashCollectorName: '',
 
     directors: [
-      { name: '', din: '', pan: '', email: '', phone: '' },
       { name: '', din: '', pan: '', email: '', phone: '' },
     ],
 
