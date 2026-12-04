@@ -231,6 +231,42 @@ const MOCK_TEAM_SPECIALISTS = [
     sectorId: 'DIGITAL',
     designation: 'Digital Specialist',
   },
+  {
+    id: 'mock-kuldeep',
+    fullName: 'Kuldeep',
+    email: 'kuldeep@internal.corporatemart.com',
+    phone: '',
+    sectorId: 'CERTIFICATION',
+    designation: 'Managed by Operation Manager',
+    isManagerHandled: true,
+  },
+  {
+    id: 'mock-rahul',
+    fullName: 'Rahul',
+    email: 'rahul@internal.corporatemart.com',
+    phone: '',
+    sectorId: 'CERTIFICATION',
+    designation: 'Managed by Operation Manager',
+    isManagerHandled: true,
+  },
+  {
+    id: 'mock-nirav',
+    fullName: 'Nirav',
+    email: 'nirav@internal.corporatemart.com',
+    phone: '',
+    sectorId: 'CERTIFICATION',
+    designation: 'Managed by Operation Manager',
+    isManagerHandled: true,
+  },
+  {
+    id: 'mock-sourav',
+    fullName: 'Sourav',
+    email: 'sourav@internal.corporatemart.com',
+    phone: '',
+    sectorId: 'CERTIFICATION',
+    designation: 'Managed by Operation Manager',
+    isManagerHandled: true,
+  },
 ];
 
 // -----------------------------------------------------------------------------
@@ -665,10 +701,21 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
         };
       });
 
+      // Also map any inactive/manager-handled specialists already assigned on deals to their real DB id
+      const assignedByEmail = new Map();
+      fetchedDeals.forEach((d) => {
+        (d.services || []).forEach((s) => {
+          if (s.assignedOpsUser?.email && s.assignedOpsUserId) {
+            assignedByEmail.set(s.assignedOpsUser.email.toLowerCase(), s.assignedOpsUser);
+          }
+        });
+      });
+
       // If any specialist is not yet returned in fetchedTeam, add as fallback
       MOCK_TEAM_SPECIALISTS.forEach((spec) => {
         if (!combinedTeam.some((u) => u.email === spec.email || u.id === spec.id)) {
-          combinedTeam.push(spec);
+          const dbAssigned = assignedByEmail.get(spec.email.toLowerCase());
+          combinedTeam.push(dbAssigned ? { ...spec, id: dbAssigned.id } : spec);
         }
       });
       setOpsTeam(combinedTeam);
@@ -766,7 +813,19 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
   const isServiceAssignedToManager = useCallback(
     (svc) => {
       if (!svc) return false;
+      const managerHandledEmails = new Set(
+        MOCK_TEAM_SPECIALISTS.filter((m) => m.isManagerHandled).map((m) => m.email.toLowerCase())
+      );
+      const isAssignedToManagerHandled =
+        isManager &&
+        ((svc.assignedOpsUser?.email && managerHandledEmails.has(svc.assignedOpsUser.email.toLowerCase())) ||
+          (svc.assignedOpsUserId &&
+            (opsTeam || []).some(
+              (m) => m.id === svc.assignedOpsUserId && m.isManagerHandled
+            )));
+
       return Boolean(
+        isAssignedToManagerHandled ||
         (currentUser?.id && svc.assignedOpsUserId === currentUser.id) ||
         (currentUser?.email && svc.assignedOpsUser?.email === currentUser.email) ||
         (currentUser?.fullName && svc.assignedOpsUser?.fullName === currentUser.fullName) ||

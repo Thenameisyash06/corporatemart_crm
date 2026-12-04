@@ -69,6 +69,10 @@ async function resolveOpsUserId(input) {
     'mock-mohammad-adil': { email: 'mohammad.adil@corporatemart.com', name: 'Mohammad Adil', phone: '8595944362', passwordHash: 'Adil@4362' },
     'mock-yash-dubey': { email: 'yash.dubey@corporatemart.com', name: 'Yash Dubey', phone: '9516449229', passwordHash: 'Yash@9229' },
     'mock-karmrajsinh-vaghela': { email: 'karmrajsinh.vaghela@corporatemart.com', name: 'Karmrajsinh Vaghela', phone: '9662659793', passwordHash: 'Karmraj@9793' },
+    'mock-kuldeep': { email: 'kuldeep@internal.corporatemart.com', name: 'Kuldeep', phone: null, passwordHash: 'DISABLED_NO_LOGIN', isActive: false },
+    'mock-rahul': { email: 'rahul@internal.corporatemart.com', name: 'Rahul', phone: null, passwordHash: 'DISABLED_NO_LOGIN', isActive: false },
+    'mock-nirav': { email: 'nirav@internal.corporatemart.com', name: 'Nirav', phone: null, passwordHash: 'DISABLED_NO_LOGIN', isActive: false },
+    'mock-sourav': { email: 'sourav@internal.corporatemart.com', name: 'Sourav', phone: null, passwordHash: 'DISABLED_NO_LOGIN', isActive: false },
   };
 
   if (mockMap[input]) {
@@ -82,6 +86,7 @@ async function resolveOpsUserId(input) {
           role: 'OPERATIONS',
           passwordHash: spec.passwordHash,
           phone: spec.phone || null,
+          isActive: spec.isActive !== undefined ? spec.isActive : true,
         },
       });
     }
