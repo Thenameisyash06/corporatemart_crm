@@ -121,6 +121,9 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
         setExistingDocs(dealToEdit.documents || []);
         setDeletedDocIds([]);
         setCompanyPanFile(null);
+        setCoiFile(null);
+        setDirectorAadhaarFiles({});
+        setDirectorPanFiles({});
         setPaymentProofFile(null);
         setKycFiles([]);
       } else if (initialData) {
@@ -144,6 +147,12 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
         }));
         setExistingDocs([]);
         setDeletedDocIds([]);
+        setCompanyPanFile(null);
+        setCoiFile(null);
+        setDirectorAadhaarFiles({});
+        setDirectorPanFiles({});
+        setPaymentProofFile(null);
+        setKycFiles([]);
       } else {
         setForm({
           companyName: '',
@@ -186,6 +195,12 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
         });
         setExistingDocs([]);
         setDeletedDocIds([]);
+        setCompanyPanFile(null);
+        setCoiFile(null);
+        setDirectorAadhaarFiles({});
+        setDirectorPanFiles({});
+        setPaymentProofFile(null);
+        setKycFiles([]);
       }
       setStep(1);
       setError(null);
@@ -239,6 +254,9 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
   });
 
   const [companyPanFile, setCompanyPanFile] = useState(null);
+  const [coiFile, setCoiFile] = useState(null);
+  const [directorAadhaarFiles, setDirectorAadhaarFiles] = useState({});
+  const [directorPanFiles, setDirectorPanFiles] = useState({});
   const [paymentProofFile, setPaymentProofFile] = useState(null);
   const [kycFiles, setKycFiles] = useState([]);
   const [bdmList, setBdmList] = useState([]);
@@ -616,6 +634,76 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
     return true;
   };
 
+  const INCORPORATION_KEYWORDS = [
+    'incorporation',
+    'private limited company registration',
+    'limited liability partnership (llp) registration',
+    'llp registration',
+    'one person company (opc) registration',
+    'opc registration',
+    'sole proprietorship registration',
+    'partnership firm registration',
+    'public limited company registration',
+    'section 8 company registration',
+    'trust registration',
+    'society registration',
+  ];
+
+  const isIncorporationDeal = (form.services || []).some((s) => {
+    const name = (s.serviceName || '').trim().toLowerCase();
+    return Boolean(name) && INCORPORATION_KEYWORDS.some((kw) => name.includes(kw));
+  });
+
+  const validateStep3 = () => {
+    const activeExistingDocs = existingDocs.filter((d) => !deletedDocIds.includes(d.id));
+
+    if (!isIncorporationDeal) {
+      const hasCoi = Boolean(coiFile || (isEditMode && activeExistingDocs.some((d) => d.documentType === 'INCORPORATION_FORM')));
+      if (!hasCoi) {
+        const msg = 'Certificate of Incorporation (COI) is mandatory for non-incorporation services.';
+        setError(msg);
+        toast.warning(msg, 'COI Required');
+        return false;
+      }
+    }
+
+    const hasCompanyPan = Boolean(companyPanFile || (isEditMode && activeExistingDocs.some((d) => d.documentType === 'COMPANY_PAN')));
+    if (!hasCompanyPan) {
+      const msg = 'Company PAN Card document is mandatory.';
+      setError(msg);
+      toast.warning(msg, 'Company PAN Required');
+      return false;
+    }
+
+    const existingAadhaarDocs = activeExistingDocs.filter((d) => d.documentType === 'KYC_AADHAAR');
+    const existingPanDocs = activeExistingDocs.filter((d) => d.documentType === 'KYC_PAN');
+
+    for (let idx = 0; idx < form.directors.length; idx++) {
+      const dirLabel = form.directors[idx]?.name?.trim()
+        ? `Director ${idx + 1} (${form.directors[idx].name.trim()})`
+        : `Director ${idx + 1}`;
+
+      const hasAadhaar = Boolean(directorAadhaarFiles[idx] || (isEditMode && existingAadhaarDocs.length > idx));
+      if (!hasAadhaar) {
+        const msg = `Aadhaar Card for ${dirLabel} is mandatory.`;
+        setError(msg);
+        toast.warning(msg, 'Director Aadhaar Required');
+        return false;
+      }
+
+      const hasPan = Boolean(directorPanFiles[idx] || (isEditMode && existingPanDocs.length > idx));
+      if (!hasPan) {
+        const msg = `PAN Card for ${dirLabel} is mandatory.`;
+        setError(msg);
+        toast.warning(msg, 'Director PAN Required');
+        return false;
+      }
+    }
+
+    setError(null);
+    return true;
+  };
+
   const handleSubmit = async () => {
     setError(null);
     if (!validateStep1()) {
@@ -624,6 +712,10 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
     }
     if (!validateStep2()) {
       setStep(2);
+      return;
+    }
+    if (!validateStep3()) {
+      setStep(3);
       return;
     }
     setSubmitting(true);
@@ -674,7 +766,19 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
 
       const dealId = targetDealId;
 
-      // 1. Upload mandatory Company PAN document
+      // 1. Upload mandatory COI (when not an incorporation service)
+      if (!isIncorporationDeal && coiFile) {
+        const coiFormData = new FormData();
+        coiFormData.append('dealId', dealId);
+        coiFormData.append('documentType', 'INCORPORATION_FORM');
+        coiFormData.append('title', `Certificate of Incorporation (COI) - ${form.companyName}`);
+        coiFormData.append('file', coiFile);
+        await api.post('/documents/upload', coiFormData, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        });
+      }
+
+      // 2. Upload mandatory Company PAN document
       if (companyPanFile) {
         const panFormData = new FormData();
         panFormData.append('dealId', dealId);
@@ -686,7 +790,35 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
         });
       }
 
-      // 2. Upload Payment Proof
+      // 3. Upload mandatory Director Aadhaar & PAN documents per director
+      for (let idx = 0; idx < form.directors.length; idx++) {
+        const dir = form.directors[idx];
+        const dirNameSuffix = dir?.name?.trim() ? ` - ${dir.name.trim()}` : '';
+
+        if (directorAadhaarFiles[idx]) {
+          const aadhaarData = new FormData();
+          aadhaarData.append('dealId', dealId);
+          aadhaarData.append('documentType', 'KYC_AADHAAR');
+          aadhaarData.append('title', `Director ${idx + 1} Aadhaar${dirNameSuffix}`);
+          aadhaarData.append('file', directorAadhaarFiles[idx]);
+          await api.post('/documents/upload', aadhaarData, {
+            headers: { 'Content-Type': 'multipart/form-data' },
+          });
+        }
+
+        if (directorPanFiles[idx]) {
+          const dirPanData = new FormData();
+          dirPanData.append('dealId', dealId);
+          dirPanData.append('documentType', 'KYC_PAN');
+          dirPanData.append('title', `Director ${idx + 1} PAN${dirNameSuffix}`);
+          dirPanData.append('file', directorPanFiles[idx]);
+          await api.post('/documents/upload', dirPanData, {
+            headers: { 'Content-Type': 'multipart/form-data' },
+          });
+        }
+      }
+
+      // 4. Upload Payment Proof
       if (paymentProofFile) {
         const formData = new FormData();
         formData.append('dealId', dealId);
@@ -698,11 +830,11 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
         });
       }
 
-      // 3. Upload additional KYC files
+      // 5. Upload optional additional supporting KYC files
       for (const file of kycFiles) {
         const formData = new FormData();
         formData.append('dealId', dealId);
-        formData.append('documentType', 'KYC_PAN');
+        formData.append('documentType', 'OTHER');
         formData.append('title', file.name);
         formData.append('file', file);
         await api.post('/documents/upload', formData, {
@@ -1620,13 +1752,148 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
                 </div>
               )}
 
-              {/* Multi-file batch upload */}
-              <div className="border-2 border-dashed border-slate-200 hover:border-slate-400 rounded-xl p-5 text-center bg-slate-50/50 transition">
-                <UploadCloud className="w-8 h-8 text-slate-400 mx-auto mb-1.5" />
-                <div className="text-xs font-semibold text-slate-700">
-                  Select or drag multiple KYC & service documents
+              {/* Mandatory KYC & Entity Document Upload Fields */}
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {/* COI (Hidden for Incorporation services) */}
+                  {!isIncorporationDeal && (
+                    <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+                      <label className="text-xs font-bold text-slate-800 block">
+                        Certificate of Incorporation (COI) <span className="text-rose-500">*</span>
+                      </label>
+                      {isEditMode && existingDocs.some(d => d.documentType === 'INCORPORATION_FORM' && !deletedDocIds.includes(d.id)) && !coiFile && (
+                        <div className="p-2 bg-emerald-50 border border-emerald-200 rounded-lg flex items-center justify-between text-[11px] text-emerald-800">
+                          <span className="truncate font-medium">
+                            On File: {existingDocs.find(d => d.documentType === 'INCORPORATION_FORM' && !deletedDocIds.includes(d.id))?.title}
+                          </span>
+                          <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        </div>
+                      )}
+                      <input
+                        type="file"
+                        accept="image/*,application/pdf"
+                        onChange={(e) => setCoiFile(e.target.files?.[0] || null)}
+                        className="text-xs text-slate-600 file:mr-2 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-medium file:bg-slate-900 file:text-white hover:file:bg-slate-800 w-full"
+                      />
+                      {coiFile && (
+                        <div className="text-[11px] text-emerald-700 flex items-center gap-1 truncate">
+                          <Check className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate">{coiFile.name}</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Company PAN Card */}
+                  <div className={`p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2 ${isIncorporationDeal ? 'md:col-span-2' : ''}`}>
+                    <label className="text-xs font-bold text-slate-800 block">
+                      Company PAN Card <span className="text-rose-500">*</span>
+                    </label>
+                    {isEditMode && existingDocs.some(d => d.documentType === 'COMPANY_PAN' && !deletedDocIds.includes(d.id)) && !companyPanFile && (
+                      <div className="p-2 bg-emerald-50 border border-emerald-200 rounded-lg flex items-center justify-between text-[11px] text-emerald-800">
+                        <span className="truncate font-medium">
+                          On File: {existingDocs.find(d => d.documentType === 'COMPANY_PAN' && !deletedDocIds.includes(d.id))?.title}
+                        </span>
+                        <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      </div>
+                    )}
+                    <input
+                      type="file"
+                      accept="image/*,application/pdf"
+                      onChange={(e) => setCompanyPanFile(e.target.files?.[0] || null)}
+                      className="text-xs text-slate-600 file:mr-2 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-medium file:bg-slate-900 file:text-white hover:file:bg-slate-800 w-full"
+                    />
+                    {companyPanFile && (
+                      <div className="text-[11px] text-emerald-700 flex items-center gap-1 truncate">
+                        <Check className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{companyPanFile.name} (Synced)</span>
+                      </div>
+                    )}
+                  </div>
                 </div>
-                <p className="text-xs text-slate-500 mt-1">
+
+                {/* Per-Director Aadhaar & PAN Uploads */}
+                <div className="space-y-2.5">
+                  {form.directors.map((dir, idx) => {
+                    const activeExistingAadhaar = existingDocs.filter(d => d.documentType === 'KYC_AADHAAR' && !deletedDocIds.includes(d.id))[idx];
+                    const activeExistingPan = existingDocs.filter(d => d.documentType === 'KYC_PAN' && !deletedDocIds.includes(d.id))[idx];
+
+                    return (
+                      <div key={idx} className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2.5">
+                        <div className="text-xs font-bold text-slate-800 flex items-center justify-between">
+                          <span>
+                            Director {idx + 1} KYC Documents {dir?.name?.trim() ? `— ${dir.name.trim()}` : ''}
+                          </span>
+                          <span className="text-[10px] font-semibold text-rose-600">Mandatory *</span>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          <div className="space-y-1.5">
+                            <label className="text-[11px] font-semibold text-slate-700 block">
+                              Director {idx + 1} Aadhaar Card <span className="text-rose-500">*</span>
+                            </label>
+                            {isEditMode && activeExistingAadhaar && !directorAadhaarFiles[idx] && (
+                              <div className="p-1.5 bg-emerald-50 border border-emerald-200 rounded text-[11px] text-emerald-800 flex items-center justify-between">
+                                <span className="truncate">{activeExistingAadhaar.title}</span>
+                                <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                              </div>
+                            )}
+                            <input
+                              type="file"
+                              accept="image/*,application/pdf"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0] || null;
+                                setDirectorAadhaarFiles((prev) => ({ ...prev, [idx]: file }));
+                              }}
+                              className="text-xs text-slate-600 file:mr-2 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-medium file:bg-slate-900 file:text-white hover:file:bg-slate-800 w-full"
+                            />
+                            {directorAadhaarFiles[idx] && (
+                              <div className="text-[11px] text-emerald-700 flex items-center gap-1 truncate">
+                                <Check className="w-3.5 h-3.5 shrink-0" />
+                                <span className="truncate">{directorAadhaarFiles[idx].name}</span>
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="space-y-1.5">
+                            <label className="text-[11px] font-semibold text-slate-700 block">
+                              Director {idx + 1} PAN Card <span className="text-rose-500">*</span>
+                            </label>
+                            {isEditMode && activeExistingPan && !directorPanFiles[idx] && (
+                              <div className="p-1.5 bg-emerald-50 border border-emerald-200 rounded text-[11px] text-emerald-800 flex items-center justify-between">
+                                <span className="truncate">{activeExistingPan.title}</span>
+                                <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                              </div>
+                            )}
+                            <input
+                              type="file"
+                              accept="image/*,application/pdf"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0] || null;
+                                setDirectorPanFiles((prev) => ({ ...prev, [idx]: file }));
+                              }}
+                              className="text-xs text-slate-600 file:mr-2 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-medium file:bg-slate-900 file:text-white hover:file:bg-slate-800 w-full"
+                            />
+                            {directorPanFiles[idx] && (
+                              <div className="text-[11px] text-emerald-700 flex items-center gap-1 truncate">
+                                <Check className="w-3.5 h-3.5 shrink-0" />
+                                <span className="truncate">{directorPanFiles[idx].name}</span>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Optional Additional Supporting Documents */}
+              <div className="border-2 border-dashed border-slate-200 hover:border-slate-400 rounded-xl p-4 text-center bg-slate-50/50 transition">
+                <UploadCloud className="w-6 h-6 text-slate-400 mx-auto mb-1" />
+                <div className="text-xs font-semibold text-slate-700">
+                  Additional Supporting Documents (Optional — Electricity Bill, MOA/AOA, DSC)
+                </div>
+                <p className="text-[11px] text-slate-500 mt-0.5">
                   Supported formats: PDF, PNG, JPG
                 </p>
                 <input
