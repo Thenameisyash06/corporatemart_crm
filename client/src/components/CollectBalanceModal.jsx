@@ -27,8 +27,13 @@ const PAYMENT_MODES = [
 export default function CollectBalanceModal({ deal, isOpen, onClose, onSuccess }) {
   if (!isOpen || !deal) return null;
 
-  const currentPending = Number(deal.pendingAmount) || 0;
-  const currentReceived = Number(deal.amountReceived) || 0;
+  const rawPending = Number(deal.pendingAmount) || 0;
+  const rawReceived = Number(deal.amountReceived) || 0;
+  const pendingBalanceTranchesSum = (deal.payments || [])
+    .filter((p) => p.trancheNumber > 1 && p.status === 'PENDING_VERIFICATION')
+    .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+  const currentPending = Math.max(0, rawPending - pendingBalanceTranchesSum);
+  const currentReceived = rawReceived + pendingBalanceTranchesSum;
 
   const [accountName, setAccountName] = useState(deal.receivingAccount || RECEIVING_ACCOUNTS[0]);
   const [amount, setAmount] = useState(currentPending.toString());

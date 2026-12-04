@@ -259,7 +259,7 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
   const companyPanDoc = selectedDeal?.documents?.find(
     (d) => d.documentType === 'COMPANY_PAN' || (d.documentType === 'KYC_PAN' && d.title?.toLowerCase().includes('pan'))
   );
-  const pendingBalancePayment = selectedDeal?.payments?.find(
+  const pendingBalancePayments = (selectedDeal?.payments || []).filter(
     (p) => p.status === 'PENDING_VERIFICATION' && p.trancheNumber > 1
   );
   const firstPayment = selectedDeal?.payments?.[0];
@@ -296,13 +296,12 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
 
       {feedback && (
         <div
-          className={`p-3 rounded-lg text-xs flex items-center justify-between border ${
-            feedback.type === 'success'
+          className={`p-3 rounded-lg text-xs flex items-center justify-between border ${feedback.type === 'success'
               ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
               : feedback.type === 'warning'
                 ? 'bg-amber-50 border-amber-200 text-amber-800'
                 : 'bg-rose-50 border-rose-200 text-rose-800'
-          }`}
+            }`}
         >
           <span>{feedback.message}</span>
           <button onClick={() => setFeedback(null)} className="font-bold ml-2">✕</button>
@@ -334,11 +333,10 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
                   setActiveQueueTab('pending');
                   setSelectedDeal(pendingDeals[0] || null);
                 }}
-                className={`py-1.5 px-2 rounded-md font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${
-                  activeQueueTab === 'pending'
+                className={`py-1.5 px-2 rounded-md font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${activeQueueTab === 'pending'
                     ? 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
-                }`}
+                  }`}
               >
                 <span>Pending</span>
                 <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800">
@@ -351,11 +349,10 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
                   setActiveQueueTab('forwarded');
                   setSelectedDeal(forwardedDeals[0] || null);
                 }}
-                className={`py-1.5 px-2 rounded-md font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${
-                  activeQueueTab === 'forwarded'
+                className={`py-1.5 px-2 rounded-md font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${activeQueueTab === 'forwarded'
                     ? 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
-                }`}
+                  }`}
               >
                 <span>Forwarded</span>
                 <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-800">
@@ -385,31 +382,29 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
                   <div
                     key={d.id}
                     onClick={() => setSelectedDeal(d)}
-                    className={`p-3.5 rounded-xl cursor-pointer transition-all border text-left ${
-                      isSelected
+                    className={`p-3.5 rounded-xl cursor-pointer transition-all border text-left ${isSelected
                         ? 'bg-slate-50 border-slate-900 shadow-xs ring-1 ring-slate-900'
                         : 'bg-white border-slate-200/90 hover:bg-slate-50/80 hover:border-slate-300'
-                    }`}
+                      }`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-mono text-xs font-bold text-slate-900 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
                         {d.dealCode}
                       </span>
                       <span
-                        className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
-                          isForwarded
+                        className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${isForwarded
                             ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                             : isRejected
                               ? 'bg-rose-50 text-rose-700 border-rose-200'
                               : hasBalancePending
                                 ? 'bg-amber-100 text-amber-900 border-amber-300 font-bold'
                                 : 'bg-amber-50 text-amber-800 border-amber-200'
-                        }`}
+                          }`}
                       >
-                        {isForwarded
-                          ? 'Verified & Forwarded'
-                          : isRejected
-                            ? 'Discrepancy'
+                        {isRejected
+                          ? 'Discrepancy'
+                          : !d.isAccountsVerified && hasBalancePending
+                            ? 'Stage 04 + Balance'
                             : hasBalancePending
                               ? 'Balance Pending'
                               : 'Stage 04 Entry'}
@@ -493,77 +488,77 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
                   <div className="text-xs font-bold uppercase tracking-wider text-slate-600">
                     Payment Tranches Recorded ({selectedDeal.payments?.length || 0})
                   </div>
-                  {selectedDeal.payments?.map((p) => {
-                    const isTranchePending = p.status === 'PENDING_VERIFICATION';
-                    const matchingDoc = selectedDeal.documents?.find((d) => d.fileUrl === p.paymentProofUrl);
+                  {[...(selectedDeal.payments || [])]
+                    .sort((a, b) => (a.trancheNumber || 1) - (b.trancheNumber || 1))
+                    .map((p) => {
+                      const isTranchePending = p.status === 'PENDING_VERIFICATION';
+                      const matchingDoc = selectedDeal.documents?.find((d) => d.fileUrl === p.paymentProofUrl);
 
-                    return (
-                      <div
-                        key={p.id}
-                        className={`p-3 rounded-lg border text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 transition ${
-                          p.status === 'VERIFIED'
-                            ? 'bg-emerald-50/80 border-emerald-300'
-                            : p.status === 'REJECTED'
-                            ? 'bg-rose-50/80 border-rose-300'
-                            : 'bg-amber-50/80 border-amber-300'
-                        }`}
-                      >
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="text-sm font-bold text-slate-900">
-                              Tranche #{p.trancheNumber}: ₹{Number(p.amount).toLocaleString('en-IN')}
-                            </span>
-                            <span className="text-xs font-mono font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
-                              {p.paymentMode}
-                            </span>
-                            <span
-                              className={`text-xs px-2.5 py-0.5 rounded font-bold border shadow-xs ${
-                                p.status === 'VERIFIED'
-                                  ? 'bg-emerald-700 text-white border-emerald-800'
-                                  : p.status === 'REJECTED'
-                                  ? 'bg-rose-700 text-white border-rose-800'
-                                  : 'bg-amber-100 text-amber-900 border-amber-300'
-                              }`}
+                      return (
+                        <div
+                          key={p.id}
+                          className={`p-3 rounded-lg border text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 transition ${p.status === 'VERIFIED'
+                              ? 'bg-emerald-50/80 border-emerald-300'
+                              : p.status === 'REJECTED'
+                                ? 'bg-rose-50/80 border-rose-300'
+                                : 'bg-amber-50/80 border-amber-300'
+                            }`}
+                        >
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="text-sm font-bold text-slate-900">
+                                Tranche #{p.trancheNumber}: ₹{Number(p.amount).toLocaleString('en-IN')}
+                              </span>
+                              <span className="text-xs font-mono font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                                {p.paymentMode}
+                              </span>
+                              <span
+                                className={`text-xs px-2.5 py-0.5 rounded font-bold border shadow-xs ${p.status === 'VERIFIED'
+                                    ? 'bg-emerald-700 text-white border-emerald-800'
+                                    : p.status === 'REJECTED'
+                                      ? 'bg-rose-700 text-white border-rose-800'
+                                      : 'bg-amber-100 text-amber-900 border-amber-300'
+                                  }`}
+                              >
+                                {p.status === 'VERIFIED' ? '✓ VERIFIED' : p.status.replace('_', ' ')}
+                              </span>
+                            </div>
+                            <div className="text-xs text-slate-600 font-mono mt-1 space-y-0.5">
+                              <div>
+                                UTR / Ref: <strong className="text-slate-900">{p.transactionReference}</strong> • {new Date(p.paymentDate).toLocaleDateString()}
+                                {p.accountName && (
+                                  <span className="ml-2 font-sans font-semibold text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded text-[11px] border border-slate-200">
+                                    Account: {p.accountName}
+                                  </span>
+                                )}
+                                {p.paymentMode === 'CASH' && p.cashCollectorName && (
+                                  <span className="ml-2 font-sans font-semibold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded text-[11px] border border-amber-300">
+                                    Collected By: {p.cashCollectorName}
+                                  </span>
+                                )}
+                              </div>
+                              {p.verificationNotes && <div className="text-slate-500">Note: {p.verificationNotes}</div>}
+                            </div>
+                            {p.remarks && (
+                              <div className="mt-1.5 text-xs text-slate-700 bg-slate-50 px-2.5 py-1.5 rounded border border-slate-200 flex items-start gap-1.5">
+                                <MessageSquare className="w-3.5 h-3.5 text-slate-500 mt-0.5 flex-shrink-0" />
+                                <span><strong className="text-slate-800">Tranche Remark:</strong> {p.remarks}</span>
+                              </div>
+                            )}
+                          </div>
+
+                          {matchingDoc && (
+                            <button
+                              type="button"
+                              onClick={() => handlePreviewDoc(matchingDoc.id)}
+                              className="px-2.5 py-1 bg-white hover:bg-slate-50 text-slate-700 rounded-md text-xs font-semibold border border-slate-300 flex items-center gap-1.5 shadow-sm flex-shrink-0"
                             >
-                              {p.status === 'VERIFIED' ? '✓ VERIFIED' : p.status.replace('_', ' ')}
-                            </span>
-                          </div>
-                          <div className="text-xs text-slate-600 font-mono mt-1 space-y-0.5">
-                            <div>
-                              UTR / Ref: <strong className="text-slate-900">{p.transactionReference}</strong> • {new Date(p.paymentDate).toLocaleDateString()}
-                              {p.accountName && (
-                                <span className="ml-2 font-sans font-semibold text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded text-[11px] border border-slate-200">
-                                  Account: {p.accountName}
-                                </span>
-                              )}
-                              {p.paymentMode === 'CASH' && p.cashCollectorName && (
-                                <span className="ml-2 font-sans font-semibold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded text-[11px] border border-amber-300">
-                                  Collected By: {p.cashCollectorName}
-                                </span>
-                              )}
-                            </div>
-                            {p.verificationNotes && <div className="text-slate-500">Note: {p.verificationNotes}</div>}
-                          </div>
-                          {p.remarks && (
-                            <div className="mt-1.5 text-xs text-slate-700 bg-slate-50 px-2.5 py-1.5 rounded border border-slate-200 flex items-start gap-1.5">
-                              <MessageSquare className="w-3.5 h-3.5 text-slate-500 mt-0.5 flex-shrink-0" />
-                              <span><strong className="text-slate-800">Tranche Remark:</strong> {p.remarks}</span>
-                            </div>
+                              <Eye className="w-3.5 h-3.5" /> View Proof
+                            </button>
                           )}
                         </div>
-
-                        {matchingDoc && (
-                          <button
-                            type="button"
-                            onClick={() => handlePreviewDoc(matchingDoc.id)}
-                            className="px-2.5 py-1 bg-white hover:bg-slate-50 text-slate-700 rounded-md text-xs font-semibold border border-slate-300 flex items-center gap-1.5 shadow-sm flex-shrink-0"
-                          >
-                            <Eye className="w-3.5 h-3.5" /> View Proof
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
                 </div>
               </div>
 
@@ -608,14 +603,14 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
                   </div>
                   <span
                     className={`text-xs px-2.5 py-0.5 rounded-full font-semibold border flex items-center gap-1 ${companyPanDoc?.isVerified
-                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                        : selectedDeal.client.panNumber && companyPanDoc
-                          ? 'bg-amber-50 text-amber-800 border-amber-200'
-                          : 'bg-rose-50 text-rose-800 border-rose-200'
                       ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                       : selectedDeal.client.panNumber && companyPanDoc
                         ? 'bg-amber-50 text-amber-800 border-amber-200'
                         : 'bg-rose-50 text-rose-800 border-rose-200'
+                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                          : selectedDeal.client.panNumber && companyPanDoc
+                            ? 'bg-amber-50 text-amber-800 border-amber-200'
+                            : 'bg-rose-50 text-rose-800 border-rose-200'
                       }`}
                   >
                     {companyPanDoc?.isVerified ? (
@@ -716,10 +711,10 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
                       {companyPanDoc ? (
                         <span
                           className={`text-[11px] px-2 py-0.5 rounded font-semibold border ${companyPanDoc.isVerified
-                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                              : 'bg-amber-50 text-amber-800 border-amber-200'
                             ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                             : 'bg-amber-50 text-amber-800 border-amber-200'
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                              : 'bg-amber-50 text-amber-800 border-amber-200'
                             }`}
                         >
                           {companyPanDoc.isVerified ? '✓ Verified' : 'Pending Verification'}
@@ -758,10 +753,10 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
                             onClick={() => handleVerifyPanDocument(companyPanDoc.id, !companyPanDoc.isVerified)}
                             disabled={verifyingPan}
                             className={`px-3 py-1.5 rounded text-xs font-semibold flex items-center gap-1.5 transition ${companyPanDoc.isVerified
-                                ? 'bg-emerald-100 hover:bg-rose-50 text-emerald-900 hover:text-rose-700 border border-emerald-300 hover:border-rose-300'
-                                : 'bg-emerald-700 hover:bg-emerald-800 text-white shadow-xs'
                               ? 'bg-emerald-100 hover:bg-rose-50 text-emerald-900 hover:text-rose-700 border border-emerald-300 hover:border-rose-300'
                               : 'bg-emerald-700 hover:bg-emerald-800 text-white shadow-xs'
+                                ? 'bg-emerald-100 hover:bg-rose-50 text-emerald-900 hover:text-rose-700 border border-emerald-300 hover:border-rose-300'
+                                : 'bg-emerald-700 hover:bg-emerald-800 text-white shadow-xs'
                               }`}
                           >
                             <Check className="w-3.5 h-3.5" />
@@ -782,8 +777,8 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
               </div>
 
               {/* 3. DEDICATED BALANCE PAYMENT VERIFICATION DESK (If Tranche 2+ is Pending) */}
-              {pendingBalancePayment && (
-                <div className="bg-amber-50/80 border-2 border-amber-300 rounded-xl p-4.5 space-y-3.5 shadow-sm">
+              {pendingBalancePayments.map((pendingBalancePayment) => (
+                <div key={pendingBalancePayment.id} className="bg-amber-50/80 border-2 border-amber-300 rounded-xl p-4.5 space-y-3.5 shadow-sm">
                   <div className="flex items-center justify-between">
                     <div className="text-xs font-bold uppercase tracking-wider text-amber-900 flex items-center gap-1.5">
                       <IndianRupee className="w-4 h-4 text-amber-700" /> Action Required: Verify Balance Tranche #{pendingBalancePayment.trancheNumber}
@@ -875,7 +870,7 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
                     </button>
                   </div>
                 </div>
-              )}
+              ))}
 
               {/* 4. GST DETAILS */}
               <div className="bg-slate-50/70 border border-slate-200 rounded-xl p-4.5 space-y-3">
