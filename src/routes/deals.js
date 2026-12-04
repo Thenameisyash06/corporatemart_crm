@@ -1133,11 +1133,25 @@ router.post('/:id/accounts-verify', authenticateToken, requireRoles('ACCOUNTS', 
 
     if (action === 'APPROVE') {
       const dealRemarkUpdate = transactionRemark && transactionRemark.trim() ? transactionRemark.trim() : undefined;
+      const tranche1 = (deal.payments || []).find((p) => p.trancheNumber === 1);
+      const hasOtherPendingTranches = (deal.payments || []).some(
+        (p) => p.trancheNumber > 1 && p.status === 'PENDING_VERIFICATION'
+      );
+      const totalDealAmount = parseFloat(deal.totalAmount) || 0;
+      const recomputedAmountReceived = (deal.payments || []).length > 0
+        ? (deal.payments || []).reduce((sum, p) => {
+            if (p.trancheNumber === 1 || p.status === 'VERIFIED') {
+              return sum + (parseFloat(p.amount) || 0);
+            }
+            return sum;
+          }, 0)
+        : (parseFloat(deal.amountReceived) || 0);
+      const recomputedPendingAmount = Math.max(0, totalDealAmount - recomputedAmountReceived);
 
-      // Mark payments verified & move to Legal (preserve BDM payment remarks; store Accounts narration in narration)
+      // Mark Tranche 1 verified (preserving unverified Tranche 2+ statuses) & move to Legal
       await prisma.$transaction([
         prisma.payment.updateMany({
-          where: { dealId: deal.id },
+          where: { dealId: deal.id, trancheNumber: 1 },
           data: {
             status: 'VERIFIED',
             verifiedById: req.user.id,
@@ -1153,6 +1167,9 @@ router.post('/:id/accounts-verify', authenticateToken, requireRoles('ACCOUNTS', 
             accountsVerifiedAt: new Date(),
             accountsVerifiedById: req.user.id,
             accountsNotes: notes || null,
+            amountReceived: recomputedAmountReceived,
+            pendingAmount: recomputedPendingAmount,
+            paymentType: recomputedPendingAmount === 0 ? 'FULL_PAYMENT' : 'PART_PAYMENT',
             ...(dealRemarkUpdate ? { remarks: dealRemarkUpdate } : {}),
             stage: 'STAGE_05_LEGAL_VERIFICATION',
             currentDiscrepancy: null,
@@ -1169,11 +1186,20 @@ router.post('/:id/accounts-verify', authenticateToken, requireRoles('ACCOUNTS', 
             verifiedByRole: 'ACCOUNTS',
           },
         }),
-        // Also auto-verify initial payment proof documents
+        // Auto-verify initial payment proof documents (or all if no other tranches are pending)
         prisma.document.updateMany({
           where: {
             dealId: deal.id,
             documentType: 'PAYMENT_PROOF',
+            ...(hasOtherPendingTranches
+              ? {
+                  OR: [
+                    ...(tranche1?.paymentProofUrl ? [{ fileUrl: tranche1.paymentProofUrl }] : []),
+                    { title: { contains: 'Tranche #1', mode: 'insensitive' } },
+                    { NOT: { title: { contains: 'Tranche #', mode: 'insensitive' } } },
+                  ],
+                }
+              : {}),
           },
           data: {
             isVerified: true,
@@ -1386,15 +1412,25 @@ router.post(
         return res.status(400).json({ error: 'This deal already has zero pending balance.' });
       }
 
-      // Check if there is already an unverified payment tranche
-      const pendingTranche = deal.payments.find((p) => p.status === 'PENDING_VERIFICATION');
-      if (pendingTranche) {
+      // Allow submitting another tranche even if earlier tranche(s) are still pending Accounts verification,
+      // while ensuring total submitted pending balance tranches do not exceed remaining pendingAmount.
+      const pendingBalanceSum = (deal.payments || [])
+        .filter((p) => p.trancheNumber > 1 && p.status === 'PENDING_VERIFICATION')
+        .reduce((sum, p) => sum + (parseFloat(p.amount) || 0), 0);
+      const remainingUnsubmitted = Math.max(0, currentPending - pendingBalanceSum);
+      if (remainingUnsubmitted <= 0) {
         return res.status(400).json({
-          error: `Payment Tranche #${pendingTranche.trancheNumber} is currently pending Accounts verification. Please wait for Accounts to review before submitting another tranche.`,
+          error: 'Full pending balance has already been submitted across pending payment tranches.',
+        });
+      }
+      if (paymentVal > remainingUnsubmitted) {
+        return res.status(400).json({
+          error: `Payment amount exceeds remaining unsubmitted balance of ₹${remainingUnsubmitted.toLocaleString('en-IN')}.`,
         });
       }
 
-      const nextTrancheNumber = (deal.payments.length || 0) + 1;
+      const maxTranche = (deal.payments || []).reduce((max, p) => Math.max(max, p.trancheNumber || 0), 0);
+      const nextTrancheNumber = maxTranche + 1;
 
       // 1. Upload payment proof to storage if file present
       let uploadResult = null;
@@ -1504,9 +1540,9 @@ router.post(
         const paymentAmount = parseFloat(paymentToVerify.amount);
         const totalDealAmount = parseFloat(deal.totalAmount) || 0;
 
-        // Recompute from verified payments (including this payment) so Tranche 1 or re-verifications never double-count
+        // Recompute from verified payments (plus Tranche 1 if not rejected, and this payment) so Tranche 1 or re-verifications never double-count or get dropped
         const newAmountReceived = (deal.payments || []).reduce((sum, p) => {
-          if (p.id === paymentToVerify.id || p.status === 'VERIFIED') {
+          if (p.id === paymentToVerify.id || p.status === 'VERIFIED' || (p.trancheNumber === 1 && p.status !== 'REJECTED')) {
             return sum + (parseFloat(p.amount) || 0);
           }
           return sum;
