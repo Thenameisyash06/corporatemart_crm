@@ -345,6 +345,21 @@ router.get('/admin-overview', authenticateToken, requireRoles('ADMIN'), async (r
           payments: {
             select: { id: true, amount: true, status: true },
           },
+          services: {
+            select: {
+              id: true,
+              serviceName: true,
+              serviceFee: true,
+              govtFee: true,
+              status: true,
+              assignedOpsUserId: true,
+              assignedOpsUser: {
+                select: { id: true, fullName: true, email: true },
+              },
+              targetCompletionDate: true,
+              govApplicationNumber: true,
+            },
+          },
         },
         orderBy: { createdAt: 'desc' },
       }),
