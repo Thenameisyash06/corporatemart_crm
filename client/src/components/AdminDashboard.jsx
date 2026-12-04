@@ -33,6 +33,7 @@ import {
   Layers,
   Trash2,
   Crown,
+  ClipboardList,
 } from 'lucide-react';
 import api from '../lib/api';
 import { toast } from '../context/ToastContext';
@@ -815,6 +816,24 @@ export default function AdminDashboard({
   const opsPerformance = data?.opsPerformance || [];
   const rmPerformance = data?.rmPerformance || [];
 
+  // Operations Manager Service Allocation Metrics (for Operations-stage deals)
+  const opsStageDeals = allDeals.filter((d) =>
+    ['STAGE_06_OPERATIONS_PROCESSING', 'STAGE_07_SERVICE_COMPLETED', 'STAGE_08_FINAL_DOCS_DELIVERED'].includes(d.stage)
+  );
+  const allOpsServices = opsStageDeals.flatMap((d) =>
+    (d.services || []).map((s) => ({
+      ...s,
+      dealId: d.id,
+      dealCode: d.dealCode,
+      dealStage: d.stage,
+      companyName: d.client?.companyName || 'N/A',
+      clientName: d.client?.clientName || 'N/A',
+      bdmName: d.bdm?.fullName || 'N/A',
+    }))
+  );
+  const assignedOpsServices = allOpsServices.filter((s) => Boolean(s.assignedOpsUserId));
+  const unassignedOpsServices = allOpsServices.filter((s) => !s.assignedOpsUserId);
+
   // Filtered Deals
   const filteredDeals = allDeals.filter((d) => {
     if (stageFilter !== 'ALL' && d.stage !== stageFilter) return false;
@@ -1058,6 +1077,7 @@ export default function AdminDashboard({
           { id: 'accounts', label: 'Accounts Desk', icon: CreditCard, count: accountsPerformance.length },
           { id: 'legal', label: 'Legal Scrutiny', icon: Scale, count: legalPerformance.length },
           { id: 'operations', label: 'Operations Desk', icon: Cog, count: opsPerformance.length },
+          { id: 'ops_manager', label: 'Operations Manager', icon: ClipboardList, count: unassignedOpsServices.length },
           { id: 'rm', label: 'RM & Renewals', icon: Send, count: rmPerformance.length },
           { id: 'clients', label: 'Client Directory', icon: Building2, count: clients.length },
         ].map((tab) => {
@@ -1801,6 +1821,134 @@ export default function AdminDashboard({
                 </div>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {/* -------------------- TAB 5B: OPERATIONS MANAGER SERVICE ALLOCATION -------------------- */}
+      {activeSubTab === 'ops_manager' && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">Operations Manager — Service Allocation Overview</h2>
+              <p className="text-xs text-slate-500">
+                Monitor total services in Operations, assigned specialist tasks, and unassigned services awaiting allocation
+              </p>
+            </div>
+          </div>
+
+          {/* 3 Summary Cards: Total Services, Assigned Services, Unassigned Services */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm flex items-center justify-between">
+              <div>
+                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
+                  Total Services
+                </span>
+                <span className="text-2xl font-extrabold text-slate-900 mt-1 block font-mono tabular-nums">
+                  {allOpsServices.length}
+                </span>
+                <span className="text-[11px] text-slate-500 mt-1 block">
+                  Across {opsStageDeals.length} Operations deal{opsStageDeals.length === 1 ? '' : 's'}
+                </span>
+              </div>
+              <span className="p-3 rounded-xl bg-slate-100 text-slate-700 border border-slate-200">
+                <Layers className="w-5 h-5" />
+              </span>
+            </div>
+
+            <div className="bg-white rounded-xl border border-emerald-200 p-5 shadow-sm flex items-center justify-between">
+              <div>
+                <span className="text-[11px] font-bold text-emerald-700 uppercase tracking-wider block">
+                  Assigned Services
+                </span>
+                <span className="text-2xl font-extrabold text-emerald-800 mt-1 block font-mono tabular-nums">
+                  {assignedOpsServices.length}
+                </span>
+                <span className="text-[11px] text-emerald-600 mt-1 block">
+                  Allocated to Operations specialists
+                </span>
+              </div>
+              <span className="p-3 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <CheckCircle2 className="w-5 h-5" />
+              </span>
+            </div>
+
+            <div className="bg-white rounded-xl border border-amber-300 p-5 shadow-sm flex items-center justify-between">
+              <div>
+                <span className="text-[11px] font-bold text-amber-800 uppercase tracking-wider block">
+                  Unassigned Services
+                </span>
+                <span className="text-2xl font-extrabold text-amber-700 mt-1 block font-mono tabular-nums">
+                  {unassignedOpsServices.length}
+                </span>
+                <span className="text-[11px] text-amber-700 mt-1 block">
+                  Awaiting Operations Manager allocation
+                </span>
+              </div>
+              <span className="p-3 rounded-xl bg-amber-50 text-amber-700 border border-amber-200">
+                <AlertCircle className="w-5 h-5" />
+              </span>
+            </div>
+          </div>
+
+          {/* Unassigned Services Queue (matching Accounts Desk table layout) */}
+          <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-3">
+            <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+              <Clock className="w-4 h-4 text-amber-600" />
+              <span>Unassigned Services Awaiting Allocation ({unassignedOpsServices.length})</span>
+            </h3>
+
+            {unassignedOpsServices.length === 0 ? (
+              <div className="p-8 text-center text-slate-400 text-xs bg-slate-50/70 rounded-lg border border-slate-200">
+                <CheckCircle2 className="w-6 h-6 text-emerald-500 mx-auto mb-1.5" />
+                All Operations services are currently assigned.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs min-w-[750px]">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[11px] bg-slate-50/60">
+                      <th className="py-2 px-3">Deal Code</th>
+                      <th className="py-2 px-3">Client Company</th>
+                      <th className="py-2 px-3">Service Task</th>
+                      <th className="py-2 px-3">BDM</th>
+                      <th className="py-2 px-3">Target Deadline</th>
+                      <th className="py-2 px-3 text-right">Service Fee</th>
+                      <th className="py-2 px-3 text-center">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {unassignedOpsServices.map((svc) => (
+                      <tr key={svc.id} className="hover:bg-slate-50">
+                        <td className="py-2.5 px-3 font-mono font-bold text-slate-900">{svc.dealCode}</td>
+                        <td className="py-2.5 px-3">
+                          <div className="font-semibold text-slate-800">{svc.companyName}</div>
+                          <div className="text-[11px] text-slate-500">{svc.clientName}</div>
+                        </td>
+                        <td className="py-2.5 px-3 font-semibold text-slate-800">{svc.serviceName}</td>
+                        <td className="py-2.5 px-3 text-slate-600">{svc.bdmName}</td>
+                        <td className="py-2.5 px-3 text-slate-600 font-mono">
+                          {svc.targetCompletionDate
+                            ? new Date(svc.targetCompletionDate).toLocaleDateString('en-IN')
+                            : 'Not Set'}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-bold text-slate-900 font-mono">
+                          ₹{Number(svc.serviceFee || 0).toLocaleString('en-IN')}
+                        </td>
+                        <td className="py-2.5 px-3 text-center">
+                          <button
+                            onClick={() => onOpenDossier(svc.dealId)}
+                            className="px-2.5 py-1 bg-slate-100 hover:bg-slate-900 hover:text-white rounded text-[11px] font-semibold transition"
+                          >
+                            Inspect
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
       )}
