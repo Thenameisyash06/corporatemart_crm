@@ -351,6 +351,20 @@ router.get('/', authenticateToken, async (req, res) => {
         OR: [
           { stage: { in: ['STAGE_04_ACCOUNTS_VERIFICATION', 'STAGE_04_ACCOUNTS_REJECTED'] } },
           { payments: { some: { status: 'PENDING_VERIFICATION' } } },
+          { isAccountsVerified: true },
+          {
+            stage: {
+              in: [
+                'STAGE_05_LEGAL_VERIFICATION',
+                'STAGE_05_LEGAL_REJECTED',
+                'STAGE_06_OPERATIONS_PROCESSING',
+                'STAGE_07_SERVICE_COMPLETED',
+                'STAGE_08_FINAL_DOCS_DELIVERED',
+                'STAGE_09_RM_HANDOVER',
+                'CLOSED',
+              ],
+            },
+          },
         ],
       });
     } else if (roleFilter === 'LEGAL') {
@@ -596,6 +610,10 @@ router.post('/', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, re
       return res.status(400).json({ error: 'Company PAN number is mandatory.' });
     }
 
+    if (!billingAddress || !String(billingAddress).trim()) {
+      return res.status(400).json({ error: 'Office / Registered Address is mandatory.' });
+    }
+
     if (!services || services.length === 0 || services.some((s) => !s.serviceName || !String(s.serviceName).trim())) {
       return res.status(400).json({ error: 'At least one service line item must be selected and all service names are mandatory.' });
     }
@@ -832,6 +850,10 @@ router.put('/:id', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, 
 
     if (!panNumber || !panNumber.trim()) {
       return res.status(400).json({ error: 'Company PAN number is mandatory.' });
+    }
+
+    if (!billingAddress || !String(billingAddress).trim()) {
+      return res.status(400).json({ error: 'Office / Registered Address is mandatory.' });
     }
 
     if (!services || services.length === 0 || services.some((s) => !s.serviceName || !String(s.serviceName).trim())) {
@@ -1814,6 +1836,71 @@ router.post('/:id/ops-reject', authenticateToken, requireRoles('OPERATIONS', 'AD
   }
 });
 
+// POST /api/deals/:id/legal-return-accounts - Stage 05: Legal returns deal to Accounts with discrepancy
+router.post('/:id/legal-return-accounts', authenticateToken, requireRoles('LEGAL', 'ADMIN'), async (req, res) => {
+  try {
+    const { notes } = req.body;
+    if (!notes || !String(notes).trim()) {
+      return res.status(400).json({ error: 'Discrepancy reason is mandatory when returning a file to Accounts.' });
+    }
+
+    const deal = await prisma.deal.findUnique({
+      where: { id: req.params.id },
+    });
+
+    if (!deal) {
+      return res.status(404).json({ error: 'Deal not found.' });
+    }
+
+    if (!['STAGE_05_LEGAL_VERIFICATION', 'STAGE_05_LEGAL_REJECTED'].includes(deal.stage)) {
+      return res.status(400).json({ error: 'Only deals in Legal scrutiny/deficiency can be returned to Accounts.' });
+    }
+
+    const cleanNotes = String(notes).trim();
+
+    await prisma.$transaction([
+      prisma.payment.updateMany({
+        where: { dealId: deal.id },
+        data: {
+          status: 'PENDING_VERIFICATION',
+        },
+      }),
+      prisma.document.updateMany({
+        where: { dealId: deal.id, verifiedByRole: 'ACCOUNTS' },
+        data: {
+          isVerified: false,
+          verifiedByRole: null,
+        },
+      }),
+      prisma.deal.update({
+        where: { id: deal.id },
+        data: {
+          stage: 'STAGE_04_ACCOUNTS_VERIFICATION',
+          isAccountsVerified: false,
+          isLegalVerified: false,
+          currentDiscrepancy: cleanNotes,
+        },
+      }),
+    ]);
+
+    await recordAuditLog({
+      dealId: deal.id,
+      userId: req.user.id,
+      action: 'LEGAL_RETURNED_TO_ACCOUNTS',
+      fromStage: deal.stage,
+      toStage: 'STAGE_04_ACCOUNTS_VERIFICATION',
+      remarks: `Legal team ${req.user.fullName} returned file to Accounts with discrepancy: ${cleanNotes}`,
+    });
+
+    return res.json({
+      message: 'File returned to Accounts with discrepancy for re-verification.',
+    });
+  } catch (error) {
+    console.error('Legal return to accounts error:', error);
+    return res.status(500).json({ error: 'Failed to return file to Accounts.' });
+  }
+});
+
 // -----------------------------------------------------------------------------
 // POST /api/deals/:id/legal-agreement - Upload Legal Service Agreement
 // Stored in Supabase/Storage vault & queued for automatic client email after handover
@@ -2487,6 +2574,8 @@ router.post('/:id/send-email-update', authenticateToken, async (req, res) => {
     const resolvedStepStarted = stepStarted !== undefined ? stepStarted : (isDeliverable ? null : undefined);
     const resolvedHideNote = hideNote !== undefined ? hideNote : isDeliverable;
 
+    const isLegalSender = req.user.role === 'LEGAL';
+
     await notifyCustomerStageChange({
       dealId: deal.id,
       event: resolvedEvent,
@@ -2499,6 +2588,7 @@ router.post('/:id/send-email-update', authenticateToken, async (req, res) => {
       documentIds,
       attachAgreement,
       attachCertificates,
+      ...(isLegalSender ? { cc: 'ronakcorporatemart@gmail.com', replyTo: 'ronakcorporatemart@gmail.com' } : {}),
     });
 
     const docCountNote = documentIds?.length ? ` [Attached ${documentIds.length} document(s)]` : '';

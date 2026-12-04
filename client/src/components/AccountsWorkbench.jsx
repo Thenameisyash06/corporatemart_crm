@@ -37,6 +37,7 @@ const COMMON_DISCREPANCY_REASONS = [
 
 export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpenDossier }) {
   const [deals, setDeals] = useState([]);
+  const [activeQueueTab, setActiveQueueTab] = useState('pending'); // 'pending' | 'forwarded'
   const [selectedDeal, setSelectedDeal] = useState(null);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
@@ -55,18 +56,37 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
   const [savingPan, setSavingPan] = useState(false);
   const [verifyingPan, setVerifyingPan] = useState(false);
 
+  const isDealPendingInAccounts = (d) => {
+    if (!d) return false;
+    return Boolean(
+      d.stage === 'STAGE_04_ACCOUNTS_VERIFICATION' ||
+      d.stage === 'STAGE_04_ACCOUNTS_REJECTED' ||
+      !d.isAccountsVerified ||
+      d.payments?.some((p) => p.status === 'PENDING_VERIFICATION')
+    );
+  };
+
+  const pendingDeals = deals.filter(isDealPendingInAccounts);
+  const forwardedDeals = deals.filter((d) => !isDealPendingInAccounts(d));
+  const visibleQueueDeals = activeQueueTab === 'forwarded' ? forwardedDeals : pendingDeals;
+
   const fetchAccountsQueue = async () => {
     try {
       setLoading(true);
-      const dealsRes = await api.get('/deals', { params: { roleFilter: 'ACCOUNTS' } });
-      setDeals(dealsRes.data.deals);
+      const dealsRes = await api.get('/deals', { params: { roleFilter: 'ACCOUNTS', limit: 'all' } });
+      const allDeals = dealsRes.data.deals || [];
+      setDeals(allDeals);
 
-      if (dealsRes.data.deals.length > 0) {
+      const currentTabDeals = activeQueueTab === 'forwarded'
+        ? allDeals.filter((d) => !isDealPendingInAccounts(d))
+        : allDeals.filter(isDealPendingInAccounts);
+
+      if (currentTabDeals.length > 0) {
         if (selectedDeal) {
-          const updated = dealsRes.data.deals.find((d) => d.id === selectedDeal.id);
-          setSelectedDeal(updated || dealsRes.data.deals[0]);
+          const updated = currentTabDeals.find((d) => d.id === selectedDeal.id);
+          setSelectedDeal(updated || currentTabDeals[0]);
         } else {
-          setSelectedDeal(dealsRes.data.deals[0]);
+          setSelectedDeal(currentTabDeals[0]);
         }
       } else {
         setSelectedDeal(null);
@@ -293,29 +313,72 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 min-h-[640px]">
         {/* LEFT PANE: Queue List (4 cols) */}
         <div className="lg:col-span-4 bg-white border border-slate-200 rounded-xl flex flex-col overflow-hidden shadow-sm">
-          <div className="p-3.5 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
-              Accounts Queue ({deals.length})
-            </span>
-            <button
-              onClick={fetchAccountsQueue}
-              className="text-xs text-slate-600 hover:text-slate-900 flex items-center gap-1.5 font-medium px-2 py-1 rounded hover:bg-slate-200/60 transition"
-            >
-              <RotateCcw className="w-3.5 h-3.5" /> Refresh
-            </button>
+          <div className="p-3.5 border-b border-slate-200 bg-slate-50/70 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                Accounts Queue ({visibleQueueDeals.length})
+              </span>
+              <button
+                onClick={fetchAccountsQueue}
+                className="text-xs text-slate-600 hover:text-slate-900 flex items-center gap-1.5 font-medium px-2 py-1 rounded hover:bg-slate-200/60 transition"
+              >
+                <RotateCcw className="w-3.5 h-3.5" /> Refresh
+              </button>
+            </div>
+
+            {/* Pending vs Forwarded Tabs */}
+            <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-lg border border-slate-200 text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveQueueTab('pending');
+                  setSelectedDeal(pendingDeals[0] || null);
+                }}
+                className={`py-1.5 px-2 rounded-md font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                  activeQueueTab === 'pending'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <span>Pending</span>
+                <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800">
+                  {pendingDeals.length}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveQueueTab('forwarded');
+                  setSelectedDeal(forwardedDeals[0] || null);
+                }}
+                className={`py-1.5 px-2 rounded-md font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                  activeQueueTab === 'forwarded'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <span>Forwarded</span>
+                <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-800">
+                  {forwardedDeals.length}
+                </span>
+              </button>
+            </div>
           </div>
 
           <div className="flex-1 overflow-y-auto divide-y divide-slate-100 p-2.5 space-y-1.5">
-            {deals.length === 0 ? (
+            {visibleQueueDeals.length === 0 ? (
               <div className="p-10 text-center text-slate-400 text-sm">
                 <CheckCircle2 className="w-7 h-7 text-slate-300 mx-auto mb-2" />
-                Queue is clear. No deals awaiting verification.
+                {activeQueueTab === 'forwarded'
+                  ? 'No forwarded deals yet.'
+                  : 'Queue is clear. No deals awaiting verification.'}
               </div>
             ) : (
-              deals.map((d) => {
+              visibleQueueDeals.map((d) => {
                 const isSelected = selectedDeal?.id === d.id;
                 const isRejected = d.stage === 'STAGE_04_ACCOUNTS_REJECTED';
                 const hasBalancePending = d.payments?.some((p) => p.status === 'PENDING_VERIFICATION' && p.trancheNumber > 1);
+                const isForwarded = !isDealPendingInAccounts(d);
                 const firstPayment = d.payments?.[0];
 
                 return (
@@ -334,14 +397,22 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
                       </span>
                       <span
                         className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
-                          isRejected
-                            ? 'bg-rose-50 text-rose-700 border-rose-200'
-                            : hasBalancePending
-                              ? 'bg-amber-100 text-amber-900 border-amber-300 font-bold'
-                              : 'bg-amber-50 text-amber-800 border-amber-200'
+                          isForwarded
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : isRejected
+                              ? 'bg-rose-50 text-rose-700 border-rose-200'
+                              : hasBalancePending
+                                ? 'bg-amber-100 text-amber-900 border-amber-300 font-bold'
+                                : 'bg-amber-50 text-amber-800 border-amber-200'
                         }`}
                       >
-                        {isRejected ? 'Discrepancy' : hasBalancePending ? 'Balance Pending' : 'Stage 04 Entry'}
+                        {isForwarded
+                          ? 'Verified & Forwarded'
+                          : isRejected
+                            ? 'Discrepancy'
+                            : hasBalancePending
+                              ? 'Balance Pending'
+                              : 'Stage 04 Entry'}
                       </span>
                     </div>
 
@@ -393,7 +464,15 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
                 </div>
               </div>
 
-
+              {selectedDeal.currentDiscrepancy && (
+                <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-900 flex items-start gap-2.5">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 mt-0.5 flex-shrink-0" />
+                  <div>
+                    <div className="font-bold">Discrepancy Note (Returned for Re-Verification):</div>
+                    <div className="mt-0.5">{selectedDeal.currentDiscrepancy}</div>
+                  </div>
+                </div>
+              )}
 
               {/* 1. FINANCIAL MATCHER LEDGER */}
               <div className="bg-slate-50/70 border border-slate-200 rounded-xl p-4 space-y-3.5">

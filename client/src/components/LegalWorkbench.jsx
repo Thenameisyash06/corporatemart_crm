@@ -273,6 +273,31 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
     }
   };
 
+  const handleReturnToAccounts = async () => {
+    if (!selectedDeal || !deficiencyNotes.trim()) return;
+    try {
+      setActionLoading(true);
+      setFeedback(null);
+      await api.post(`/deals/${selectedDeal.id}/legal-return-accounts`, {
+        notes: deficiencyNotes.trim(),
+      });
+      setFeedback({
+        type: 'warning',
+        message: `${selectedDeal.dealCode} returned to Accounts for payment/account re-verification.`,
+      });
+      setDeficiencyNotes('');
+      await fetchLegalQueue();
+      onRefreshParent();
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        message: err.response?.data?.error || 'Failed to return file to Accounts.',
+      });
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   const handleToggleDocVerify = async (docId, currentStatus) => {
     try {
       await api.patch(`/documents/${docId}/verify`, {
@@ -1339,19 +1364,29 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
                     />
                   </div>
 
-                  <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2.5 border-t border-slate-100">
-                    <button
-                      onClick={handleReject}
-                      disabled={!deficiencyNotes.trim() || actionLoading}
-                      className="w-full sm:w-auto px-4 py-2 bg-white hover:bg-rose-50 text-rose-700 rounded-lg text-xs font-semibold border border-rose-300 transition disabled:opacity-40"
-                    >
-                      Raise Deficiency (Return to BDM)
-                    </button>
+                  <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 pt-2.5 border-t border-slate-100">
+                    <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                      <button
+                        onClick={handleReject}
+                        disabled={!deficiencyNotes.trim() || actionLoading}
+                        className="w-full sm:w-auto px-4 py-2 bg-white hover:bg-rose-50 text-rose-700 rounded-lg text-xs font-semibold border border-rose-300 transition disabled:opacity-40 cursor-pointer"
+                      >
+                        Raise Deficiency (Return to BDM)
+                      </button>
+                      <button
+                        onClick={handleReturnToAccounts}
+                        disabled={!deficiencyNotes.trim() || actionLoading}
+                        className="w-full sm:w-auto px-4 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 rounded-lg text-xs font-semibold border border-amber-300 transition disabled:opacity-40 cursor-pointer"
+                        title="Return to Accounts if payment/account verification was forwarded in error"
+                      >
+                        Back to Accounts (Discrepancy)
+                      </button>
+                    </div>
 
                     <button
                       onClick={handleApprove}
                       disabled={actionLoading}
-                      className="w-full sm:w-auto px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold shadow-sm flex items-center justify-center gap-2 transition disabled:opacity-50"
+                      className="w-full sm:w-auto px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold shadow-sm flex items-center justify-center gap-2 transition disabled:opacity-50 cursor-pointer"
                     >
                       <ShieldCheck className="w-4 h-4" />
                       <span>Clear Compliance & Forward to Operations (Stage 05)</span>

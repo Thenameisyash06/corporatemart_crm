@@ -16,6 +16,7 @@ import LeadAlertPopup from './components/LeadAlertPopup';
 import { filterTodayMeetings } from './lib/meetingUtils';
 import api from './lib/api';
 import { toast } from './context/ToastContext';
+import { useRolePushNotifications } from './hooks/useRolePushNotifications';
 import {
   Plus,
   UserPlus,
@@ -61,6 +62,7 @@ export default function App() {
   const [previousCrmTab, setPreviousCrmTab] = useState('pipeline');
   const [isLeadAlertShowing, setIsLeadAlertShowing] = useState(false);
   const currentMode = activeTab === 'lms' ? 'LMS' : 'CRM';
+  const pushNotificationState = useRolePushNotifications(currentUser);
 
   // 350ms Debounce search input to prevent query hammering
   useEffect(() => {
@@ -455,6 +457,7 @@ export default function App() {
         isRefreshing={isRefreshingAll}
         todayMeetings={todayMeetings}
         onNavigateToLms={handleNavigateToLms}
+        pushNotificationState={pushNotificationState}
       />
 
       {/* LEAD REVOCATION & ASSIGNMENT POP-UP ALERT (FOR BOTH BDMs) */}

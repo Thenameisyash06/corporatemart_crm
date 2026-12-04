@@ -559,6 +559,12 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
       toast.warning(msg, 'Company PAN Required');
       return false;
     }
+    if (!form.billingAddress.trim()) {
+      const msg = 'Office / Registered Address is mandatory.';
+      setError(msg);
+      toast.warning(msg, 'Address Required');
+      return false;
+    }
 
     setError(null);
     return true;
@@ -1114,7 +1120,9 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
                 </h3>
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-3.5">
                   <div className="md:col-span-4">
-                    <label className="text-xs text-slate-700 font-semibold block mb-1">Office / Street Address</label>
+                    <label className="text-xs text-slate-700 font-semibold block mb-1">
+                      Office / Street Address <span className="text-rose-500">*</span>
+                    </label>
                     <input
                       type="text"
                       value={form.billingAddress}

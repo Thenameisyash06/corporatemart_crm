@@ -1906,7 +1906,7 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                           </div>
                           <div className="text-xs text-slate-600 mt-0.5">
                             Service Fee: <strong className="text-slate-800">₹{Number(activeTask.serviceFee || 0).toLocaleString('en-IN')}</strong>{' '}
-                            {activeTask.govtFee && `• Govt Challan Fee: ₹${Number(activeTask.govtFee).toLocaleString('en-IN')}`}
+                            {activeTask.govtFee && `• GST: ₹${Number(activeTask.govtFee).toLocaleString('en-IN')}`}
                           </div>
                         </div>
 
@@ -3392,7 +3392,7 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                                   </div>
                                   <div className="text-xs text-slate-600 mt-0.5">
                                     Service Fee: <strong className="text-slate-800">₹{Number(svc.serviceFee).toLocaleString('en-IN')}</strong>{' '}
-                                    {svc.govtFee && `• Govt Challan: ₹${Number(svc.govtFee).toLocaleString('en-IN')}`}
+                                    {svc.govtFee && `• GST: ₹${Number(svc.govtFee).toLocaleString('en-IN')}`}
                                   </div>
                                 </div>
 

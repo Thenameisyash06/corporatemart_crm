@@ -8,6 +8,8 @@ import {
   Briefcase,
   UserPlus,
   User,
+  Bell,
+  BellOff,
 } from 'lucide-react';
 import api from '../lib/api';
 import { toast } from '../context/ToastContext';
@@ -21,6 +23,7 @@ export default function Navbar({
   isRefreshing = false,
   todayMeetings = [],
   onNavigateToLms,
+  pushNotificationState,
 }) {
   const [switching, setSwitching] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
@@ -102,6 +105,41 @@ export default function Navbar({
               onNavigateToLms={onNavigateToLms}
               currentUser={currentUser}
             />
+          )}
+
+          {/* Browser / Desktop Push Notification Toggle for Accounts, Legal & Operations */}
+          {pushNotificationState?.isEligible && pushNotificationState.permission !== 'unsupported' && (
+            <button
+              type="button"
+              onClick={pushNotificationState.requestPermission}
+              title={
+                pushNotificationState.permission === 'granted'
+                  ? 'Push notifications active for your queue'
+                  : pushNotificationState.permission === 'denied'
+                    ? 'Push notifications blocked in browser settings'
+                    : 'Click to enable desktop/browser push notifications'
+              }
+              className={`px-2.5 h-9 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
+                pushNotificationState.permission === 'granted'
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                  : pushNotificationState.permission === 'denied'
+                    ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+                    : 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100 animate-pulse'
+              }`}
+            >
+              {pushNotificationState.permission === 'denied' ? (
+                <BellOff className="w-3.5 h-3.5" />
+              ) : (
+                <Bell className="w-3.5 h-3.5" />
+              )}
+              <span className="hidden md:inline">
+                {pushNotificationState.permission === 'granted'
+                  ? 'Alerts On'
+                  : pushNotificationState.permission === 'denied'
+                    ? 'Alerts Blocked'
+                    : 'Enable Alerts'}
+              </span>
+            </button>
           )}
 
           <button

@@ -306,6 +306,13 @@ function buildStageEmailHtml({
  * Main Dispatcher: notifyCustomerStageChange
  * Triggers corresponding step completion & step start customer emails
  */
+const LEGAL_CC_REPLY_EMAIL = 'ronakcorporatemart@gmail.com';
+const LEGAL_EMAIL_EVENTS = new Set([
+  'LEGAL_APPROVED',
+  'LEGAL_REJECTED',
+  'LEGAL_AGREEMENT_DISPATCH',
+]);
+
 async function notifyCustomerStageChange({
   dealId,
   event,
@@ -318,6 +325,8 @@ async function notifyCustomerStageChange({
   documentIds = [],
   attachAgreement = false,
   attachCertificates = false,
+  cc,
+  replyTo,
 }) {
   try {
     if (!dealId) return;
@@ -623,11 +632,17 @@ async function notifyCustomerStageChange({
       bdmEmail,
     });
 
+    const isLegalCcEvent = LEGAL_EMAIL_EVENTS.has(event) || Boolean(attachAgreement);
+    const resolvedCc = cc || (isLegalCcEvent ? LEGAL_CC_REPLY_EMAIL : undefined);
+    const resolvedReplyTo = replyTo || (isLegalCcEvent ? LEGAL_CC_REPLY_EMAIL : undefined);
+
     console.log(`[EmailService] Dispatching stage update email to "${clientEmail}" for Deal ${dealCode} (Event: ${event}, Attachments: ${attachments.length})...`);
 
     try {
       await sendEmail({
         to: clientEmail,
+        ...(resolvedCc ? { cc: resolvedCc } : {}),
+        ...(resolvedReplyTo ? { replyTo: resolvedReplyTo } : {}),
         subject,
         html,
         fromName: 'Corporate Mart',

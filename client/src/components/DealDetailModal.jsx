@@ -1082,7 +1082,7 @@ export default function DealDetailModal({ dealId, isOpen, onClose, currentUser, 
                         </span>
                         {svc.govtFee && (
                           <span className="text-slate-400">
-                            • Govt Fee: ₹{Number(svc.govtFee).toLocaleString('en-IN')}
+                            • GST: ₹{Number(svc.govtFee).toLocaleString('en-IN')}
                           </span>
                         )}
                       </div>

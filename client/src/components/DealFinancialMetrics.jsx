@@ -74,12 +74,6 @@ export default function DealFinancialMetrics({
           <div className={`${compact ? 'text-base' : 'text-lg'} font-bold text-slate-900 mt-1`}>
             ₹{numDeal.toLocaleString('en-IN')}
           </div>
-          <div className="mt-1.5 pt-1.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-600">
-            <span>{nonGst ? 'GST (Non-GST):' : gstAmount !== null && gstAmount !== undefined ? 'GST (18% incl.):' : 'GST (18%):'}</span>
-            <span className="font-semibold text-slate-800 font-mono">
-              ₹{effectiveGst.toLocaleString('en-IN')}
-            </span>
-          </div>
         </div>
 
         {/* 3. Received Amount */}
@@ -90,12 +84,6 @@ export default function DealFinancialMetrics({
           <div className={`${compact ? 'text-base' : 'text-lg'} font-bold text-emerald-700 mt-1`}>
             ₹{numReceived.toLocaleString('en-IN')}
           </div>
-          <div className="mt-1.5 pt-1.5 border-t border-emerald-100 flex items-center justify-between text-[11px] text-emerald-700">
-            <span>GST (18%):</span>
-            <span className="font-semibold font-mono">
-              ₹{calculateGst(numReceived).toLocaleString('en-IN')}
-            </span>
-          </div>
         </div>
 
         {/* 4. Pending Amount */}
@@ -105,12 +93,6 @@ export default function DealFinancialMetrics({
           </div>
           <div className={`${compact ? 'text-base' : 'text-lg'} font-bold text-amber-700 mt-1`}>
             ₹{numPending.toLocaleString('en-IN')}
-          </div>
-          <div className="mt-1.5 pt-1.5 border-t border-amber-100 flex items-center justify-between text-[11px] text-amber-700">
-            <span>GST (18%):</span>
-            <span className="font-semibold font-mono">
-              ₹{calculateGst(numPending).toLocaleString('en-IN')}
-            </span>
           </div>
         </div>
       </div>
