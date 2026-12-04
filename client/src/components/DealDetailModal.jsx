@@ -782,10 +782,25 @@ export default function DealDetailModal({ dealId, isOpen, onClose, currentUser, 
                   <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg">
                     <span className="text-xs text-slate-500 font-medium block">Lead Operations</span>
                     <span className="font-bold text-sm text-slate-900 block mt-1">
-                      {deal.assignedOpsUser ? deal.assignedOpsUser.fullName : 'Unassigned (Open in Pool)'}
+                      {(() => {
+                        const assignedNames = Array.from(
+                          new Set(
+                            [
+                              deal.assignedOpsUser?.fullName,
+                              ...(deal.services || []).map((s) => s.assignedOpsUser?.fullName),
+                            ].filter(Boolean)
+                          )
+                        );
+                        return assignedNames.length > 0
+                          ? assignedNames.join(', ')
+                          : 'Unassigned (Open in Pool)';
+                      })()}
                     </span>
                     <span className="text-xs text-slate-600 font-medium mt-1.5 block">
-                      {deal.serviceCompletedAt ? '✓ Services Completed' : 'In Filing'}
+                      {deal.serviceCompletedAt ||
+                      ((deal.services || []).length > 0 && (deal.services || []).every((s) => s.status === 'COMPLETED'))
+                        ? '✓ Services Completed'
+                        : 'In Filing'}
                     </span>
                   </div>
                 </div>
