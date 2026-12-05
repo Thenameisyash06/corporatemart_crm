@@ -41,6 +41,7 @@ import {
   Check,
 } from 'lucide-react';
 import api from '../lib/api';
+import { uploadFileDirect } from '../lib/upload';
 import { toast } from '../context/ToastContext';
 import { exportLeadsToCsv } from '../lib/exportCsv';
 import CountryCodePhoneInput from './CountryCodePhoneInput';
@@ -1841,32 +1842,38 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
       const targetLeader = fetchedLeaderName || (isLeader && matchedLeaderName ? matchedLeaderName : form.leaderName) || 'Management';
       const targetCloser = isLeader ? 'Self Closer' : form.closerStatus;
 
-      const formData = new FormData();
-      formData.append('companyName', form.companyName.trim());
-      formData.append('directorName', form.directorName.trim());
-      formData.append('mobileNo', form.mobileNo.trim());
-      formData.append('emailId', form.emailId.trim());
-      formData.append('leaderName', targetLeader);
-      formData.append('bdmName1', targetBdm);
-      formData.append('bdmName2', form.bdmName2);
-      formData.append('closerStatus', targetCloser);
-      formData.append('clientStatus', form.clientStatus || 'Warm');
-      formData.append('sourcingStatus', form.sourcingStatus);
-      formData.append('meetingStatus', form.meetingStatus);
-      formData.append('meetingDate', form.meetingDate || '');
-      formData.append('expectedDateOfCloser', form.expectedDateOfCloser);
-      formData.append('leadStatus', form.leadStatus);
-      formData.append('dealValue', form.dealValue);
-      formData.append('remarks', form.remarks.trim());
-      if (form.parentLeadId) {
-        formData.append('parentLeadId', form.parentLeadId);
-      }
+      let quotationMeta = {};
       if (quotationFile) {
-        formData.append('quotation', quotationFile);
+        const uploaded = await uploadFileDirect({
+          file: quotationFile,
+          folder: 'leads/quotations',
+        });
+        quotationMeta = {
+          quotationFilePath: uploaded.filePath,
+          quotationFileName: uploaded.fileName,
+          quotationFileSize: uploaded.fileSize,
+        };
       }
 
-      await api.post('/leads', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
+      await api.post('/leads', {
+        companyName: form.companyName.trim(),
+        directorName: form.directorName.trim(),
+        mobileNo: form.mobileNo.trim(),
+        emailId: form.emailId.trim(),
+        leaderName: targetLeader,
+        bdmName1: targetBdm,
+        bdmName2: form.bdmName2,
+        closerStatus: targetCloser,
+        clientStatus: form.clientStatus || 'Warm',
+        sourcingStatus: form.sourcingStatus,
+        meetingStatus: form.meetingStatus,
+        meetingDate: form.meetingDate || '',
+        expectedDateOfCloser: form.expectedDateOfCloser,
+        leadStatus: form.leadStatus,
+        dealValue: form.dealValue,
+        remarks: form.remarks.trim(),
+        ...(form.parentLeadId ? { parentLeadId: form.parentLeadId } : {}),
+        ...quotationMeta,
       });
 
       const addedValueMsg = form.dealValue ? ` with deal value of ₹${Number(form.dealValue).toLocaleString('en-IN')}` : '';

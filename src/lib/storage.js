@@ -14,6 +14,11 @@ const supabase = createClient(supabaseUrl, supabaseKey, {
 
 const BUCKET_NAME = 'crm-documents';
 
+function buildDealFilePath({ dealCode, fileName, subfolder = 'kyc' }) {
+  const cleanName = String(fileName || 'file').replace(/[^a-zA-Z0-9._-]/g, '_');
+  return `deals/${dealCode}/${subfolder}/${Date.now()}_${cleanName}`;
+}
+
 /**
  * Upload a document file to the Supabase Storage bucket
  * @param {Object} params
@@ -25,9 +30,7 @@ const BUCKET_NAME = 'crm-documents';
  * @returns {Promise<{ path: string, fullPath: string }>}
  */
 async function uploadFile({ dealCode, fileBuffer, fileName, mimeType, subfolder = 'kyc' }) {
-  // Sanitize file name and prepend timestamp to prevent collisions
-  const cleanName = fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
-  const filePath = `deals/${dealCode}/${subfolder}/${Date.now()}_${cleanName}`;
+  const filePath = buildDealFilePath({ dealCode, fileName, subfolder });
 
   const { data, error } = await supabase.storage
     .from(BUCKET_NAME)
@@ -43,6 +46,32 @@ async function uploadFile({ dealCode, fileBuffer, fileName, mimeType, subfolder 
   return {
     path: data.path,
     fullPath: `${BUCKET_NAME}/${data.path}`,
+  };
+}
+
+/**
+ * Create a short-lived signed upload URL for direct client-to-Supabase upload
+ * (bypasses Vercel's 4.5 MB serverless request body limit).
+ * @param {string} filePath
+ * @returns {Promise<{ signedUrl: string, token: string, path: string }>}
+ */
+async function createSignedUploadUrl(filePath) {
+  const cleanPath = filePath.startsWith(`${BUCKET_NAME}/`)
+    ? filePath.replace(`${BUCKET_NAME}/`, '')
+    : filePath;
+
+  const { data, error } = await supabase.storage
+    .from(BUCKET_NAME)
+    .createSignedUploadUrl(cleanPath);
+
+  if (error) {
+    throw new Error(`Failed to create signed upload URL: ${error.message}`);
+  }
+
+  return {
+    signedUrl: data.signedUrl,
+    token: data.token,
+    path: data.path,
   };
 }
 
@@ -107,7 +136,9 @@ async function downloadFile(filePath) {
 module.exports = {
   supabase,
   BUCKET_NAME,
+  buildDealFilePath,
   uploadFile,
+  createSignedUploadUrl,
   getSignedUrl,
   downloadFile,
   deleteFile,

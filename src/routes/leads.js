@@ -1384,6 +1384,9 @@ router.post('/', authenticateToken, requireRoles('BDM', 'ADMIN'), upload.single(
       dealValue,
       remarks,
       parentLeadId,
+      quotationFilePath,
+      quotationFileName: bodyQuotationFileName,
+      quotationFileSize: bodyQuotationFileSize,
     } = req.body;
 
     const cleanParentLeadId = parentLeadId && String(parentLeadId).trim() ? String(parentLeadId).trim() : null;
@@ -1498,7 +1501,19 @@ router.post('/', authenticateToken, requireRoles('BDM', 'ADMIN'), upload.single(
     let quotationFileName = null;
     let quotationFileSize = null;
 
-    if (file) {
+    if (quotationFilePath && !file) {
+      const origName = bodyQuotationFileName || path.basename(quotationFilePath);
+      const ext = path.extname(origName).toLowerCase();
+      const validExtensions = ['.pdf', '.doc', '.docx'];
+      if (!validExtensions.includes(ext)) {
+        return res.status(400).json({
+          error: `Invalid file extension "${ext}". Quotation must be in PDF (.pdf) or Word (.doc, .docx) format.`,
+        });
+      }
+      quotationFileUrl = quotationFilePath;
+      quotationFileName = origName.toUpperCase();
+      quotationFileSize = bodyQuotationFileSize ? Number(bodyQuotationFileSize) : null;
+    } else if (file) {
       const ext = path.extname(file.originalname).toLowerCase();
       const validExtensions = ['.pdf', '.doc', '.docx'];
       if (!validExtensions.includes(ext)) {

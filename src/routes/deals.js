@@ -1408,13 +1408,17 @@ router.post(
         notes,
         accountName,
         cashCollectorName,
+        filePath,
+        fileName,
+        fileSize,
+        mimeType,
       } = req.body;
       const file = req.file;
       const isCash = paymentMode === 'CASH';
 
       const selectedAccount = (accountName || 'Corporatemart private limited').trim();
 
-      if (!file) {
+      if (!file && !filePath) {
         return res.status(400).json({ error: 'Payment screenshot / proof is mandatory. Please attach the payment screenshot.' });
       }
 
@@ -1467,8 +1471,9 @@ router.post(
       const maxTranche = (deal.payments || []).reduce((max, p) => Math.max(max, p.trancheNumber || 0), 0);
       const nextTrancheNumber = maxTranche + 1;
 
-      // 1. Upload payment proof to storage if file present
+      // 1. Upload payment proof to storage if file present (or use direct-uploaded path)
       let uploadResult = null;
+      let resolvedFileMeta = null;
       if (file) {
         uploadResult = await uploadFile({
           dealCode: deal.dealCode,
@@ -1477,21 +1482,33 @@ router.post(
           mimeType: file.mimetype,
           subfolder: 'payments',
         });
+        resolvedFileMeta = {
+          originalname: file.originalname,
+          size: file.size,
+          mimetype: file.mimetype,
+        };
+      } else if (filePath) {
+        uploadResult = { path: filePath };
+        resolvedFileMeta = {
+          originalname: fileName || 'payment-proof',
+          size: Number(fileSize) || 0,
+          mimetype: mimeType || 'application/octet-stream',
+        };
       }
 
       // 2. Database transaction: Create payment tranche and document record (if file present)
       const result = await prisma.$transaction(async (tx) => {
         let docRecord = null;
-        if (uploadResult && file) {
+        if (uploadResult && resolvedFileMeta) {
           docRecord = await tx.document.create({
             data: {
               dealId: deal.id,
               title: `Payment Proof - Tranche #${nextTrancheNumber} (₹${paymentVal})`,
               documentType: 'PAYMENT_PROOF',
               fileUrl: uploadResult.path,
-              fileName: file.originalname,
-              fileSize: file.size,
-              mimeType: file.mimetype,
+              fileName: resolvedFileMeta.originalname,
+              fileSize: resolvedFileMeta.size,
+              mimeType: resolvedFileMeta.mimetype,
               uploadedByUserId: req.user.id,
               isVerified: false,
             },
@@ -1984,7 +2001,8 @@ router.post(
   async (req, res) => {
     try {
       const file = req.file;
-      if (!file) {
+      const { filePath, fileName, fileSize, mimeType } = req.body || {};
+      if (!file && !filePath) {
         return res.status(400).json({ error: 'Please select an agreement file to upload.' });
       }
 
@@ -1997,14 +2015,20 @@ router.post(
         return res.status(404).json({ error: 'Deal not found.' });
       }
 
-      // 1. Upload to Storage in agreements subfolder
-      const uploadResult = await uploadFile({
-        dealCode: deal.dealCode,
-        fileBuffer: file.buffer,
-        fileName: file.originalname,
-        mimeType: file.mimetype,
-        subfolder: 'agreements',
-      });
+      // 1. Upload to Storage in agreements subfolder (or use direct-uploaded path)
+      const uploadResult = file
+        ? await uploadFile({
+            dealCode: deal.dealCode,
+            fileBuffer: file.buffer,
+            fileName: file.originalname,
+            mimeType: file.mimetype,
+            subfolder: 'agreements',
+          })
+        : { path: filePath };
+
+      const resolvedName = file ? file.originalname : (fileName || 'legal-agreement');
+      const resolvedSize = file ? file.size : (Number(fileSize) || 0);
+      const resolvedMime = file ? file.mimetype : (mimeType || 'application/octet-stream');
 
       // 2. Replace any previous Legal Service Agreement records so re-upload cleanly updates preview & attachments
       const docRecord = await prisma.$transaction(async (tx) => {
@@ -2021,9 +2045,9 @@ router.post(
             title: `Legal Service Agreement - ${deal.client?.companyName || deal.dealCode}`,
             documentType: 'LEGAL_AGREEMENT',
             fileUrl: uploadResult.path,
-            fileName: file.originalname,
-            fileSize: file.size,
-            mimeType: file.mimetype,
+            fileName: resolvedName,
+            fileSize: resolvedSize,
+            mimeType: resolvedMime,
             uploadedByUserId: req.user.id,
             isVerified: true,
             verifiedByRole: 'LEGAL',
@@ -2077,7 +2101,8 @@ router.post(
   async (req, res) => {
     try {
       const file = req.file;
-      if (!file) {
+      const { filePath, fileName, fileSize, mimeType } = req.body || {};
+      if (!file && !filePath) {
         return res.status(400).json({ error: 'Please select a signed agreement file to upload.' });
       }
 
@@ -2090,13 +2115,19 @@ router.post(
         return res.status(404).json({ error: 'Deal not found.' });
       }
 
-      const uploadResult = await uploadFile({
-        dealCode: deal.dealCode,
-        fileBuffer: file.buffer,
-        fileName: file.originalname,
-        mimeType: file.mimetype,
-        subfolder: 'signed-documents',
-      });
+      const uploadResult = file
+        ? await uploadFile({
+            dealCode: deal.dealCode,
+            fileBuffer: file.buffer,
+            fileName: file.originalname,
+            mimeType: file.mimetype,
+            subfolder: 'signed-documents',
+          })
+        : { path: filePath };
+
+      const resolvedName = file ? file.originalname : (fileName || 'signed-agreement');
+      const resolvedSize = file ? file.size : (Number(fileSize) || 0);
+      const resolvedMime = file ? file.mimetype : (mimeType || 'application/octet-stream');
 
       const docRecord = await prisma.document.create({
         data: {
@@ -2104,9 +2135,9 @@ router.post(
           title: `Signed Document - ${deal.client?.companyName || deal.dealCode}`,
           documentType: 'OTHER',
           fileUrl: uploadResult.path,
-          fileName: file.originalname,
-          fileSize: file.size,
-          mimeType: file.mimetype,
+          fileName: resolvedName,
+          fileSize: resolvedSize,
+          mimeType: resolvedMime,
           uploadedByUserId: req.user.id,
           isVerified: true,
           verifiedByRole: 'LEGAL',
@@ -2129,7 +2160,7 @@ router.post(
         action: 'SIGNED_AGREEMENT_UPLOADED',
         fromStage: deal.stage,
         toStage: deal.stage,
-        remarks: `Legal team (${req.user.fullName}) uploaded Signed Document ("${file.originalname}") to vault. No client email dispatched.`,
+        remarks: `Legal team (${req.user.fullName}) uploaded Signed Document ("${resolvedName}") to vault. No client email dispatched.`,
         skipNotification: true,
       });
 
