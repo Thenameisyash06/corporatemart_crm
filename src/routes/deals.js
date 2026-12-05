@@ -2075,7 +2075,7 @@ router.post(
         action: 'LEGAL_AGREEMENT_UPLOADED',
         fromStage: deal.stage,
         toStage: deal.stage,
-        remarks: `Legal associate ${req.user.fullName} uploaded Legal Service Agreement ("${file.originalname}"). Saved in storage vault for client email handover dispatch (${deal.client?.email || 'N/A'}).`,
+        remarks: `Legal associate ${req.user.fullName} uploaded Legal Service Agreement ("${resolvedName}"). Saved in storage vault for client email handover dispatch (${deal.client?.email || 'N/A'}).`,
       });
 
       return res.status(201).json({
