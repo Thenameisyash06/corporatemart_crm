@@ -130,6 +130,38 @@ router.post('/upload', authenticateToken, upload.single('file'), async (req, res
 });
 
 /**
+ * POST /api/documents/signed-urls
+ * Generate batch signed URLs for Excel export / multi-document access
+ */
+router.post('/signed-urls', authenticateToken, async (req, res) => {
+  try {
+    const { filePaths = [], expiresIn = 604800 } = req.body || {};
+    if (!Array.isArray(filePaths) || filePaths.length === 0) {
+      return res.json({ urls: {} });
+    }
+
+    const uniquePaths = Array.from(new Set(filePaths.filter((p) => typeof p === 'string' && p.trim())));
+    const safeExpiry = Math.min(Math.max(Number(expiresIn) || 604800, 60), 604800);
+    const urls = {};
+
+    await Promise.all(
+      uniquePaths.map(async (filePath) => {
+        try {
+          urls[filePath] = await getSignedUrl(filePath, safeExpiry);
+        } catch (e) {
+          // Leave missing/errored files unmapped so export still completes cleanly
+        }
+      })
+    );
+
+    return res.json({ urls });
+  } catch (error) {
+    console.error('Batch signed URL generation error:', error);
+    return res.status(500).json({ error: 'Failed to generate document links.' });
+  }
+});
+
+/**
  * GET /api/documents/:id/signed-url
  * Generate a secure 1-hour signed preview URL for in-app viewing
  */

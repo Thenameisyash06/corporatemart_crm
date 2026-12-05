@@ -20,10 +20,12 @@ import {
   AlertTriangle,
   MessageSquare,
   ShieldCheck,
+  Download,
 } from 'lucide-react';
 import api from '../lib/api';
 import { toast } from '../context/ToastContext';
 import DealFinancialMetrics, { calculateGst } from './DealFinancialMetrics';
+import { exportAccountsPaymentsToCsv } from '../lib/exportCsv';
 
 const COMMON_DISCREPANCY_REASONS = [
   'Bank statement credit not reflecting for this UTR reference',
@@ -55,6 +57,7 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
   const [panInput, setPanInput] = useState('');
   const [savingPan, setSavingPan] = useState(false);
   const [verifyingPan, setVerifyingPan] = useState(false);
+  const [exportingExcel, setExportingExcel] = useState(false);
 
   const isDealPendingInAccounts = (d) => {
     if (!d) return false;
@@ -254,6 +257,44 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
     }
   };
 
+  const handleExportAccountsExcel = async () => {
+    if (!deals || deals.length === 0) {
+      toast.warning('No accounts deals available to export.');
+      return;
+    }
+    try {
+      setExportingExcel(true);
+      const filePaths = [];
+      deals.forEach((d) => {
+        (d.payments || []).forEach((p) => {
+          if (p.paymentProofUrl) filePaths.push(p.paymentProofUrl);
+        });
+        (d.documents || []).forEach((doc) => {
+          if (doc.documentType === 'PAYMENT_PROOF' && doc.fileUrl) {
+            filePaths.push(doc.fileUrl);
+          }
+        });
+      });
+
+      let signedUrlMap = {};
+      if (filePaths.length > 0) {
+        const res = await api.post('/documents/signed-urls', {
+          filePaths,
+          expiresIn: 604800, // 7 days
+        });
+        signedUrlMap = res.data?.urls || {};
+      }
+
+      exportAccountsPaymentsToCsv(deals, signedUrlMap, 'Accounts_Payments_Report.xlsx');
+      toast.success('Accounts payment report exported with screenshot links!');
+    } catch (err) {
+      console.error('Export accounts Excel error:', err);
+      toast.error('Failed to export Accounts Excel report.');
+    } finally {
+      setExportingExcel(false);
+    }
+  };
+
   const pendingAmount = selectedDeal ? Number(selectedDeal.pendingAmount) : 0;
   const paymentProofDoc = selectedDeal?.documents?.find((d) => d.documentType === 'PAYMENT_PROOF');
   const companyPanDoc = selectedDeal?.documents?.find(
@@ -282,7 +323,7 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
           </div>
         </div>
 
-        <div className="flex items-center space-x-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
           <div className="px-2.5 py-1 rounded-md bg-slate-100 border border-slate-200 text-slate-700 font-medium">
             {deals.filter((d) => d.stage === 'STAGE_04_ACCOUNTS_VERIFICATION').length} Awaiting Verification
           </div>
@@ -291,6 +332,15 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
               {deals.filter((d) => d.stage === 'STAGE_04_ACCOUNTS_REJECTED').length} Discrepancies
             </div>
           )}
+          <button
+            type="button"
+            onClick={handleExportAccountsExcel}
+            disabled={exportingExcel || deals.length === 0}
+            className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-xs transition disabled:opacity-50 cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>{exportingExcel ? 'Exporting...' : 'Export Excel'}</span>
+          </button>
         </div>
       </div>
 

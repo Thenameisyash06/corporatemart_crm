@@ -1,5 +1,8 @@
+import * as XLSX from 'xlsx';
+import { detectSectorName } from './sectorUtils';
+
 /**
- * Strip country code / non-digit characters and return only the 10-digit phone number for CSV export.
+ * Strip country code / non-digit characters and return only the 10-digit phone number for export.
  */
 function formatPhone10Digits(phone) {
   if (!phone) return 'N/A';
@@ -9,7 +12,7 @@ function formatPhone10Digits(phone) {
 }
 
 /**
- * Utility to export tabular data to CSV with UTF-8 BOM for Microsoft Excel compatibility.
+ * Utility to export tabular data to an Excel (.xlsx) file with auto-fitted column widths and row heights.
  */
 export function downloadCsv(filename, headers, rows) {
   if (!rows || !rows.length) {
@@ -17,40 +20,93 @@ export function downloadCsv(filename, headers, rows) {
     return;
   }
 
-  const escapeCell = (val) => {
-    if (val === null || val === undefined) return '""';
-    let str = String(val).toUpperCase().replace(/"/g, '""');
-    // Prevent CSV formula injection in Microsoft Excel / Google Sheets
+  const formatCell = (val) => {
+    if (val === null || val === undefined) return '';
+    const raw = String(val).trim();
+    // Preserve exact URL casing for clickable links (signed URLs are case-sensitive)
+    if (/^https?:\/\//i.test(raw)) {
+      return raw;
+    }
+    let str = raw.toUpperCase();
+    // Prevent formula injection in Microsoft Excel / Google Sheets
     if (/^[=+@\-\t\r]/.test(str)) {
       str = "'" + str;
     }
-    return `"${str}"`;
+    return str;
   };
 
-  const headerLine = headers.map((h) => escapeCell(h.label || h.key || h)).join(',');
-  const rowLines = rows.map((row) => {
-    return headers
-      .map((h) => {
-        const key = typeof h === 'object' ? h.key : h;
-        const value = typeof h === 'object' && h.formatter ? h.formatter(row[key], row) : row[key];
-        return escapeCell(value);
-      })
-      .join(',');
+  const headerValues = headers.map((h) => formatCell(h.label || h.key || h));
+  const rawUrls = rows.map(() => []);
+  const dataRows = rows.map((row, rIdx) =>
+    headers.map((h, cIdx) => {
+      const key = typeof h === 'object' ? h.key : h;
+      const value = typeof h === 'object' && h.formatter ? h.formatter(row[key], row) : row[key];
+      const formatted = formatCell(value);
+      if (typeof formatted === 'string' && /^https?:\/\//i.test(formatted)) {
+        rawUrls[rIdx][cIdx] = formatted;
+        return 'View Screenshot';
+      }
+      return formatted;
+    })
+  );
+
+  const aoa = [headerValues, ...dataRows];
+  const worksheet = XLSX.utils.aoa_to_sheet(aoa);
+
+  // Make http/https URLs clickable hyperlinks in Excel while keeping cell text clean
+  for (let r = 0; r < dataRows.length; r++) {
+    for (let c = 0; c < headers.length; c++) {
+      const targetUrl = rawUrls[r][c];
+      if (targetUrl) {
+        const cellAddr = XLSX.utils.encode_cell({ r: r + 1, c });
+        if (worksheet[cellAddr]) {
+          worksheet[cellAddr].l = { Target: targetUrl, Tooltip: 'Click to open payment screenshot' };
+        }
+      }
+    }
+  }
+
+  // Auto-fit each column width to its longest content line (+ generous padding)
+  const colWidths = headers.map((_, colIdx) => {
+    let maxLen = 10;
+    for (let r = 0; r < aoa.length; r++) {
+      const cellStr = String(aoa[r][colIdx] ?? '');
+      const lines = cellStr.split(/\r?\n/);
+      for (const line of lines) {
+        if (line.length > maxLen) {
+          maxLen = line.length;
+        }
+      }
+    }
+    return { wch: Math.min(Math.max(maxLen + 6, 14), 50) };
+  });
+  worksheet['!cols'] = colWidths;
+
+  // Auto-fit each row height based on explicit newlines and wrapped content (compact & readable)
+  worksheet['!rows'] = aoa.map((row, rowIdx) => {
+    if (rowIdx === 0) return { hpt: 26 };
+    let maxLines = 1;
+    row.forEach((cell, colIdx) => {
+      const cellStr = String(cell ?? '');
+      const colWch = colWidths[colIdx]?.wch || 16;
+      const lines = cellStr.split(/\r?\n/);
+      let wrappedLineCount = 0;
+      for (const line of lines) {
+        wrappedLineCount += Math.max(1, Math.ceil(line.length / Math.max(colWch - 3, 1)));
+      }
+      if (wrappedLineCount > maxLines) {
+        maxLines = wrappedLineCount;
+      }
+    });
+    return { hpt: Math.min(Math.max(22, maxLines * 17 + 6), 65) };
   });
 
-  // \uFEFF BOM forces Excel to open UTF-8 cleanly
-  const csvContent = '\uFEFF' + [headerLine, ...rowLines].join('\r\n');
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, 'Report');
 
-  const link = document.createElement('a');
-  link.setAttribute('href', url);
-  const safeFilename = filename.endsWith('.csv') ? filename : `${filename}.csv`;
-  link.setAttribute('download', safeFilename);
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  const baseName = filename.replace(/\.(csv|xlsx?)$/i, '');
+  const safeFilename = `${baseName}.xlsx`;
+  XLSX.writeFile(workbook, safeFilename);
 }
 
 /**
@@ -73,27 +129,53 @@ export function exportDealsToCsv(deals, filename = 'CorporateMart_Deals_Report.c
     { key: 'receivingAccount', label: 'Receiving Bank Account' },
     { key: 'accountsStatus', label: 'Accounts Verification' },
     { key: 'legalStatus', label: 'Legal Scrutiny' },
+    { key: 'serviceName', label: 'Service Name' },
+    { key: 'expertiseSector', label: 'Expertise Sector' },
+    { key: 'taskAssignedTo', label: 'Task Assigned To' },
     { key: 'createdAt', label: 'Created At' },
   ];
 
-  const rows = deals.map((d) => ({
-    dealCode: d.dealCode || 'N/A',
-    companyName: d.client?.companyName || 'N/A',
-    clientName: d.client?.clientName || 'N/A',
-    phone: formatPhone10Digits(d.client?.phone),
-    email: d.client?.email || 'N/A',
-    bdm: d.bdm?.fullName || 'N/A',
-    coBdms: (d.coBdms || []).map((cb) => cb.fullName).join(', ') || 'None',
-    stage: formatStageName(d.stage),
-    totalAmount: Number(d.totalAmount || 0).toLocaleString('en-IN'),
-    amountReceived: Number(d.amountReceived || 0).toLocaleString('en-IN'),
-    pendingAmount: Number(d.pendingAmount || 0).toLocaleString('en-IN'),
-    paymentType: d.paymentType === 'PART_PAYMENT' ? 'Part Payment' : 'Full Payment',
-    receivingAccount: d.receivingAccount || 'N/A',
-    accountsStatus: d.isAccountsVerified ? 'Verified' : 'Pending / Review',
-    legalStatus: d.isLegalVerified ? 'Verified' : 'Pending / Scrutiny',
-    createdAt: d.createdAt ? new Date(d.createdAt).toLocaleDateString('en-IN') : 'N/A',
-  }));
+  const rows = deals.flatMap((d) => {
+    const baseRow = {
+      dealCode: d.dealCode || 'N/A',
+      companyName: d.client?.companyName || 'N/A',
+      clientName: d.client?.clientName || 'N/A',
+      phone: formatPhone10Digits(d.client?.phone),
+      email: d.client?.email || 'N/A',
+      bdm: d.bdm?.fullName || 'N/A',
+      coBdms: (d.coBdms || []).map((cb) => cb.fullName).join(', ') || 'None',
+      stage: formatStageName(d.stage),
+      totalAmount: Number(d.totalAmount || 0).toLocaleString('en-IN'),
+      amountReceived: Number(d.amountReceived || 0).toLocaleString('en-IN'),
+      pendingAmount: Number(d.pendingAmount || 0).toLocaleString('en-IN'),
+      paymentType: d.paymentType === 'PART_PAYMENT' ? 'Part Payment' : 'Full Payment',
+      receivingAccount: d.receivingAccount || 'N/A',
+      accountsStatus: d.isAccountsVerified ? 'Verified' : 'Pending / Review',
+      legalStatus: d.isLegalVerified ? 'Verified' : 'Pending / Scrutiny',
+      createdAt: d.createdAt ? new Date(d.createdAt).toLocaleDateString('en-IN') : 'N/A',
+    };
+
+    if (d.services && d.services.length > 0) {
+      return d.services.map((s) => ({
+        ...baseRow,
+        serviceName: s.serviceName || 'N/A',
+        expertiseSector: detectSectorName(s.serviceName),
+        taskAssignedTo:
+          s.assignedOpsUser?.fullName ||
+          d.assignedOpsUser?.fullName ||
+          (s.assignedOpsUserId ? 'Assigned' : 'Unassigned'),
+      }));
+    }
+
+    return [
+      {
+        ...baseRow,
+        serviceName: 'N/A',
+        expertiseSector: 'Other',
+        taskAssignedTo: d.assignedOpsUser?.fullName || 'Unassigned',
+      },
+    ];
+  });
 
   downloadCsv(filename, headers, rows);
 }
@@ -397,6 +479,117 @@ export function exportLeadsToCsv(leads, filename = 'CorporateMart_LMS_Leads.csv'
     remarks: l.remarks || 'N/A',
     createdAt: l.createdAt ? new Date(l.createdAt).toLocaleDateString('en-IN') : 'N/A',
   }));
+
+  downloadCsv(filename, headers, rows);
+}
+
+/**
+ * Format Accounts payment tranches & related account details (with payment screenshot links) for Excel export
+ */
+export function exportAccountsPaymentsToCsv(
+  deals,
+  signedUrlMap = {},
+  filename = 'CorporateMart_Accounts_Payments_Report.xlsx'
+) {
+  const headers = [
+    { key: 'dealCode', label: 'Deal Code' },
+    { key: 'companyName', label: 'Client / Company' },
+    { key: 'clientName', label: 'Contact Person' },
+    { key: 'phone', label: 'Phone' },
+    { key: 'email', label: 'Email' },
+    { key: 'bdm', label: 'Primary BDM' },
+    { key: 'stage', label: 'Workflow Stage' },
+    { key: 'trancheNumber', label: 'Tranche #' },
+    { key: 'trancheAmount', label: 'Tranche Amount (₹)' },
+    { key: 'paymentMode', label: 'Payment Mode' },
+    { key: 'transactionReference', label: 'UTR / Transaction Reference' },
+    { key: 'paymentDate', label: 'Payment Date' },
+    { key: 'receivingAccount', label: 'Receiving Bank Account' },
+    { key: 'cashCollectorName', label: 'Cash Collector' },
+    { key: 'trancheStatus', label: 'Tranche Status' },
+    { key: 'verificationNotes', label: 'Accounts Verification Notes' },
+    { key: 'narration', label: 'Accounts Narration' },
+    { key: 'bdmRemark', label: 'BDM Payment Remark' },
+    { key: 'totalAmount', label: 'Deal Total Value (₹)' },
+    { key: 'amountReceived', label: 'Deal Amount Received (₹)' },
+    { key: 'pendingAmount', label: 'Deal Pending Balance (₹)' },
+    { key: 'gstStatus', label: 'GST Status' },
+    { key: 'gstin', label: 'GSTIN' },
+    { key: 'panNumber', label: 'Company PAN' },
+    { key: 'billingAddress', label: 'Billing Address' },
+    { key: 'screenshotLink', label: 'Payment Screenshot Link' },
+  ];
+
+  const resolveScreenshotUrl = (deal, payment) => {
+    const proofDocs = (deal.documents || []).filter((doc) => doc.documentType === 'PAYMENT_PROOF');
+    const trNum = payment?.trancheNumber;
+    const matchedDoc =
+      (payment?.paymentProofUrl && proofDocs.find((doc) => doc.fileUrl === payment.paymentProofUrl)) ||
+      (trNum && proofDocs.find((doc) => doc.title?.toLowerCase().includes(`tranche #${trNum}`))) ||
+      (trNum === 1 ? proofDocs[0] : null);
+    const filePath = payment?.paymentProofUrl || matchedDoc?.fileUrl || '';
+    if (!filePath) return 'No Screenshot Uploaded';
+    return signedUrlMap[filePath] || filePath;
+  };
+
+  const rows = (deals || []).flatMap((d) => {
+    const baseRow = {
+      dealCode: d.dealCode || 'N/A',
+      companyName: d.client?.companyName || 'N/A',
+      clientName: d.client?.clientName || 'N/A',
+      phone: formatPhone10Digits(d.client?.phone),
+      email: d.client?.email || 'N/A',
+      bdm: d.bdm?.fullName || 'N/A',
+      stage: formatStageName(d.stage),
+      totalAmount: Number(d.totalAmount || 0).toLocaleString('en-IN'),
+      amountReceived: Number(d.amountReceived || 0).toLocaleString('en-IN'),
+      pendingAmount: Number(d.pendingAmount || 0).toLocaleString('en-IN'),
+      gstStatus: d.client?.gstStatus ? 'Tax Invoice (GST)' : 'Commercial Receipt (Non-GST)',
+      gstin: d.client?.gstin || 'Non-GST',
+      panNumber: d.client?.panNumber || 'N/A',
+      billingAddress: d.client?.billingAddress || 'N/A',
+    };
+
+    const payments = [...(d.payments || [])].sort(
+      (a, b) => (a.trancheNumber || 1) - (b.trancheNumber || 1)
+    );
+
+    if (payments.length > 0) {
+      return payments.map((p) => ({
+        ...baseRow,
+        trancheNumber: `Tranche #${p.trancheNumber || 1}`,
+        trancheAmount: Number(p.amount || 0).toLocaleString('en-IN'),
+        paymentMode: p.paymentMode || 'N/A',
+        transactionReference: p.transactionReference || 'N/A',
+        paymentDate: p.paymentDate ? new Date(p.paymentDate).toLocaleDateString('en-IN') : 'N/A',
+        receivingAccount: p.accountName || d.receivingAccount || 'N/A',
+        cashCollectorName: p.paymentMode === 'CASH' ? (p.cashCollectorName || 'N/A') : '-',
+        trancheStatus: p.status ? p.status.replace(/_/g, ' ') : 'PENDING',
+        verificationNotes: p.verificationNotes || d.accountsNotes || '-',
+        narration: p.narration || '-',
+        bdmRemark: p.remarks || (p.trancheNumber === 1 ? d.remarks : '') || '-',
+        screenshotLink: resolveScreenshotUrl(d, p),
+      }));
+    }
+
+    return [
+      {
+        ...baseRow,
+        trancheNumber: 'Tranche #1',
+        trancheAmount: Number(d.amountReceived || 0).toLocaleString('en-IN'),
+        paymentMode: 'N/A',
+        transactionReference: 'N/A',
+        paymentDate: d.createdAt ? new Date(d.createdAt).toLocaleDateString('en-IN') : 'N/A',
+        receivingAccount: d.receivingAccount || 'N/A',
+        cashCollectorName: '-',
+        trancheStatus: d.isAccountsVerified ? 'VERIFIED' : 'PENDING VERIFICATION',
+        verificationNotes: d.accountsNotes || '-',
+        narration: '-',
+        bdmRemark: d.remarks || '-',
+        screenshotLink: resolveScreenshotUrl(d, null),
+      },
+    ];
+  });
 
   downloadCsv(filename, headers, rows);
 }
