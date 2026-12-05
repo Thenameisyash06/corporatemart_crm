@@ -2006,20 +2006,29 @@ router.post(
         subfolder: 'agreements',
       });
 
-      // 2. Save Document record in Documents Vault
-      const docRecord = await prisma.document.create({
-        data: {
-          dealId: deal.id,
-          title: `Legal Service Agreement - ${deal.client?.companyName || deal.dealCode}`,
-          documentType: 'LEGAL_AGREEMENT',
-          fileUrl: uploadResult.path,
-          fileName: file.originalname,
-          fileSize: file.size,
-          mimeType: file.mimetype,
-          uploadedByUserId: req.user.id,
-          isVerified: true,
-          verifiedByRole: 'LEGAL',
-        },
+      // 2. Replace any previous Legal Service Agreement records so re-upload cleanly updates preview & attachments
+      const docRecord = await prisma.$transaction(async (tx) => {
+        await tx.document.deleteMany({
+          where: {
+            dealId: deal.id,
+            documentType: 'LEGAL_AGREEMENT',
+          },
+        });
+
+        return tx.document.create({
+          data: {
+            dealId: deal.id,
+            title: `Legal Service Agreement - ${deal.client?.companyName || deal.dealCode}`,
+            documentType: 'LEGAL_AGREEMENT',
+            fileUrl: uploadResult.path,
+            fileName: file.originalname,
+            fileSize: file.size,
+            mimeType: file.mimetype,
+            uploadedByUserId: req.user.id,
+            isVerified: true,
+            verifiedByRole: 'LEGAL',
+          },
+        });
       });
 
       // 3. Link legalAgreementUrl on Deal

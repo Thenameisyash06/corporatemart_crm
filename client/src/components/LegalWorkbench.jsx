@@ -325,12 +325,18 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
   const companyPanDoc = allDocs.find(
     (d) => d.documentType === 'COMPANY_PAN' || (d.documentType === 'KYC_PAN' && d.title?.toLowerCase().includes('pan'))
   );
-  const legalAgreementDoc = allDocs.find(
-    (d) =>
-      d.documentType === 'LEGAL_AGREEMENT' ||
-      (d.fileUrl && d.fileUrl === selectedDeal?.legalAgreementUrl) ||
-      d.title?.toLowerCase().includes('legal service agreement')
-  );
+  const legalAgreementDoc =
+    allDocs.find(
+      (d) => d.fileUrl && selectedDeal?.legalAgreementUrl && d.fileUrl === selectedDeal.legalAgreementUrl
+    ) ||
+    [...allDocs]
+      .filter(
+        (d) =>
+          d.documentType === 'LEGAL_AGREEMENT' ||
+          d.title?.toLowerCase().includes('legal service agreement')
+      )
+      .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))[0] ||
+    null;
   const signedAgreementDocs = allDocs.filter(
     (d) =>
       d.title?.toLowerCase().includes('signed document') ||
@@ -1163,6 +1169,7 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
                         disabled={uploadingAgreement}
                         onChange={(e) => {
                           const file = e.target.files?.[0];
+                          e.target.value = '';
                           if (file) handleUploadAgreement(file);
                         }}
                         className="hidden"
