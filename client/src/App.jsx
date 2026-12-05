@@ -16,6 +16,7 @@ import LeadAlertPopup from './components/LeadAlertPopup';
 import { filterTodayMeetings } from './lib/meetingUtils';
 import api from './lib/api';
 import { toast } from './context/ToastContext';
+import { exportDealsToCsv } from './lib/exportCsv';
 import { useRolePushNotifications } from './hooks/useRolePushNotifications';
 import {
   Plus,
@@ -32,6 +33,7 @@ import {
   ShieldCheck,
   Eye,
   EyeOff,
+  Download,
 } from 'lucide-react';
 
 export default function App() {
@@ -582,8 +584,39 @@ export default function App() {
                 />
               </div>
 
-              <div className="text-xs sm:text-sm text-slate-500 font-medium self-end sm:self-auto">
-                Showing <strong className="text-slate-900 font-bold font-mono tabular-nums">{currentUser?.role === 'BDM' ? (dealsPagination?.total ?? deals.length) : deals.length}</strong> {currentUser?.role === 'BDM' ? 'personal deals' : 'active deals'}
+              <div className="flex items-center gap-3 self-end sm:self-auto">
+                <div className="text-xs sm:text-sm text-slate-500 font-medium">
+                  Showing <strong className="text-slate-900 font-bold font-mono tabular-nums">{currentUser?.role === 'BDM' ? (dealsPagination?.total ?? deals.length) : deals.length}</strong> {currentUser?.role === 'BDM' ? 'personal deals' : 'active deals'}
+                </div>
+
+                {currentUser?.role === 'BDM' && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        let exportDeals = deals;
+                        if ((dealsPagination?.total ?? deals.length) > deals.length) {
+                          const res = await api.get('/deals', {
+                            params: {
+                              roleFilter: 'BDM',
+                              limit: 'all',
+                              ...(searchQuery ? { search: searchQuery } : {}),
+                            },
+                          });
+                          exportDeals = res.data?.deals || deals;
+                        }
+                        const safeName = (currentUser?.fullName || 'BDM').replace(/\s+/g, '_');
+                        exportDealsToCsv(exportDeals, `${safeName}_Deals_Report.xlsx`);
+                      } catch (err) {
+                        toast.error('Failed to export BDM deals.');
+                      }
+                    }}
+                    className="h-9 px-3.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-xs transition cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Export Excel</span>
+                  </button>
+                )}
               </div>
             </div>
 

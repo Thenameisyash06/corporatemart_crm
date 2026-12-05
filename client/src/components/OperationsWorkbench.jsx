@@ -49,6 +49,11 @@ import {
   exportOpsServicesToCsv,
   exportOpsTeamWorkloadToCsv,
 } from '../lib/exportCsv';
+import {
+  SECTOR_KEYWORDS,
+  dynamicFundingSchemeSet,
+  detectSectorId,
+} from '../lib/sectorUtils';
 import { CORPORATEMART_SERVICES_CATALOG } from '../constants/servicesCatalog';
 
 // -----------------------------------------------------------------------------
@@ -135,42 +140,24 @@ export const EXPERTISE_SECTORS = [
     icon: Code,
     badgeColor: 'bg-blue-50 text-blue-700 border-blue-200',
     description: 'Corporate Websites, E-Commerce Portals, Digital Marketing, SEO, Domain & Hosting, Web Apps',
-    keywords: ['digital', 'web', 'development', 'website', 'portal', 'app', 'domain', 'hosting', 'tech', 'software', 'ui', 'seo', 'marketing'],
+    keywords: SECTOR_KEYWORDS.DIGITAL,
     specialists: ['Yash Dubey', 'Karmrajsinh Vaghela', 'Operation Manager'],
+  },
+  {
+    id: 'OTHER',
+    name: 'Other',
+    icon: Layers,
+    badgeColor: 'bg-slate-100 text-slate-700 border-slate-200',
+    description: 'Custom, Unlisted & Miscellaneous Advisory Services',
+    keywords: [],
+    specialists: ['Operation Manager'],
   },
 ];
 
-// Dynamic funding scheme names synced from /deals/services-catalog
-const dynamicFundingSchemeSet = new Set();
-
 // Helper to auto-categorize service into sector by catalog category & keyword
 function detectSector(serviceName = '') {
-  const lower = serviceName.trim().toLowerCase();
-  if (dynamicFundingSchemeSet.has(lower)) {
-    return EXPERTISE_SECTORS.find((s) => s.id === 'PITCH_DECK');
-  }
-  const catalogItem = CORPORATEMART_SERVICES_CATALOG.find(
-    (item) => item.name.toLowerCase() === lower
-  );
-  if (catalogItem) {
-    if (catalogItem.category === 'Fundraising & Government Grants' || lower.includes('pitch deck')) {
-      return EXPERTISE_SECTORS.find((s) => s.id === 'PITCH_DECK');
-    }
-    if (catalogItem.category === 'Digital, Web & Branding Solutions') {
-      return EXPERTISE_SECTORS.find((s) => s.id === 'DIGITAL');
-    }
-  }
-
-  // Check Pitch Deck (including all funding/grant/loan keywords) & Digital before Certifications
-  // so funding schemes containing "startup" stay in Pitch Deck
-  const checkOrder = ['PITCH_DECK', 'DIGITAL', 'CERTIFICATION'];
-  for (const sectorId of checkOrder) {
-    const sector = EXPERTISE_SECTORS.find((s) => s.id === sectorId);
-    if (sector && sector.keywords.some((kw) => lower.includes(kw))) {
-      return sector;
-    }
-  }
-  return EXPERTISE_SECTORS[0]; // Default to Certifications
+  const sectorId = detectSectorId(serviceName);
+  return EXPERTISE_SECTORS.find((s) => s.id === sectorId) || EXPERTISE_SECTORS[EXPERTISE_SECTORS.length - 1];
 }
 
 // Team Specialists metadata (merged with actual DB users)
@@ -3024,7 +3011,7 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                   ) : (
                     filteredServices.map((svc) => {
                       const isAssignedToMe = svc.assignedOpsUserId === currentUser?.id;
-                      const sectorMeta = EXPERTISE_SECTORS.find((s) => s.id === svc.sectorId) || EXPERTISE_SECTORS[0];
+                      const sectorMeta = EXPERTISE_SECTORS.find((s) => s.id === svc.sectorId) || EXPERTISE_SECTORS.find((s) => s.id === 'OTHER') || EXPERTISE_SECTORS[0];
 
                       return (
                         <tr key={svc.id} className="hover:bg-slate-50/70 transition">
