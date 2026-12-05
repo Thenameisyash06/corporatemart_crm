@@ -337,7 +337,7 @@ async function notifyCustomerStageChange({
         client: true,
         services: true,
         documents: true,
-        bdm: { select: { fullName: true, email: true, phone: true } },
+        bdm: { select: { fullName: true, email: true, workEmail: true, phone: true } },
         payments: {
           orderBy: { trancheNumber: 'asc' },
         },
@@ -361,7 +361,7 @@ async function notifyCustomerStageChange({
     const services = (deal.services || []).map((s) => s.serviceName);
     const bdmName = deal.bdm?.fullName || 'Corporate Mart Team';
     const bdmPhone = deal.bdm?.phone || null;
-    const bdmEmail = deal.bdm?.email || null;
+    const bdmEmail = deal.bdm?.workEmail || deal.bdm?.email || null;
 
     // Financial & Tranche Data
     const totalAmount = Math.round(Number(deal.totalAmount) || 0);

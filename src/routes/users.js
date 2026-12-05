@@ -23,6 +23,7 @@ router.get('/', authenticateToken, async (req, res) => {
       select: {
         id: true,
         email: true,
+        workEmail: true,
         fullName: true,
         role: true,
         phone: true,
@@ -50,6 +51,7 @@ router.post('/', authenticateToken, requireRoles('ADMIN'), async (req, res) => {
     const {
       fullName,
       email,
+      workEmail,
       phone,
       password,
       salesTarget,
@@ -81,6 +83,10 @@ router.post('/', authenticateToken, requireRoles('ADMIN'), async (req, res) => {
     }
 
     const cleanEmail = email.toLowerCase().trim();
+    const cleanWorkEmail = workEmail && workEmail.trim() ? workEmail.toLowerCase().trim() : null;
+    if (cleanWorkEmail && !emailRegex.test(cleanWorkEmail)) {
+      return res.status(400).json({ error: 'Please enter a valid work email address.' });
+    }
     const cleanName = fullName.trim();
 
     // Check if email already in use
@@ -100,6 +106,7 @@ router.post('/', authenticateToken, requireRoles('ADMIN'), async (req, res) => {
       data: {
         fullName: cleanName,
         email: cleanEmail,
+        workEmail: cleanWorkEmail,
         phone: phone ? phone.trim() : null,
         passwordHash,
         role: role || 'BDM',
@@ -111,6 +118,7 @@ router.post('/', authenticateToken, requireRoles('ADMIN'), async (req, res) => {
         id: true,
         fullName: true,
         email: true,
+        workEmail: true,
         phone: true,
         role: true,
         leaderName: true,
@@ -147,6 +155,7 @@ router.put('/:id', authenticateToken, requireRoles('ADMIN'), async (req, res) =>
     const {
       fullName,
       email,
+      workEmail,
       phone,
       password,
       salesTarget,
@@ -184,6 +193,17 @@ router.put('/:id', authenticateToken, requireRoles('ADMIN'), async (req, res) =>
         }
         updateData.email = cleanEmail;
       }
+    }
+
+    if (workEmail !== undefined) {
+      const cleanWorkEmail = workEmail && workEmail.trim() ? workEmail.toLowerCase().trim() : null;
+      if (cleanWorkEmail) {
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        if (!emailRegex.test(cleanWorkEmail)) {
+          return res.status(400).json({ error: 'Please enter a valid work email address.' });
+        }
+      }
+      updateData.workEmail = cleanWorkEmail;
     }
 
     if (phone !== undefined) {
@@ -258,6 +278,7 @@ router.put('/:id', authenticateToken, requireRoles('ADMIN'), async (req, res) =>
         id: true,
         fullName: true,
         email: true,
+        workEmail: true,
         phone: true,
         role: true,
         leaderName: true,
@@ -348,6 +369,7 @@ router.patch('/:id/sales-target', authenticateToken, async (req, res) => {
         id: true,
         fullName: true,
         email: true,
+        workEmail: true,
         role: true,
         phone: true,
         leaderName: true,

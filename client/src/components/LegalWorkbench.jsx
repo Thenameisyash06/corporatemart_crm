@@ -69,18 +69,33 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
   const [queueSearch, setQueueSearch] = useState('');
   const [exportingExcel, setExportingExcel] = useState(false);
 
-  const fetchLegalQueue = async () => {
+  const fetchLegalQueue = async ({ selectNextPending = false } = {}) => {
     try {
       setLoading(true);
       const dealsRes = await api.get('/deals', { params: { roleFilter: 'LEGAL', limit: 'all' } });
-      setDeals(dealsRes.data.deals);
+      const fetchedDeals = dealsRes.data.deals || [];
+      setDeals(fetchedDeals);
 
-      if (dealsRes.data.deals.length > 0) {
-        const targetDeal = selectedDeal
-          ? dealsRes.data.deals.find((d) => d.id === selectedDeal.id) || dealsRes.data.deals[0]
-          : dealsRes.data.deals[0];
-        
+      const pendingDeals = fetchedDeals.filter(
+        (d) => d.stage === 'STAGE_05_LEGAL_VERIFICATION' || d.stage === 'STAGE_05_LEGAL_REJECTED'
+      );
+
+      let targetDeal = null;
+      if (selectNextPending) {
+        targetDeal = pendingDeals[0] || null;
+      } else if (fetchedDeals.length > 0) {
+        targetDeal = selectedDeal
+          ? fetchedDeals.find((d) => d.id === selectedDeal.id) || pendingDeals[0] || fetchedDeals[0]
+          : pendingDeals[0] || fetchedDeals[0];
+      }
+
+      if (targetDeal) {
         setSelectedDeal(targetDeal);
+        if (selectNextPending) {
+          setAgreementFile(null);
+          setSignedAgreementFile(null);
+          setIsReplacingAgreement(false);
+        }
         // Also fetch full deal details to ensure all relations (coBdms, services, etc.) are freshest
         try {
           const detailRes = await api.get(`/deals/${targetDeal.id}`);
@@ -256,7 +271,7 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
           ? `Deal ${selectedDeal.dealCode} cleared and forwarded to Operations! Official agreement email dispatched to ${selectedDeal.client?.email || 'client'}.`
           : `Deal ${selectedDeal.dealCode} cleared and forwarded to Operations!`,
       });
-      await fetchLegalQueue();
+      await fetchLegalQueue({ selectNextPending: true });
       onRefreshParent();
     } catch (err) {
       setFeedback({ type: 'error', message: err.response?.data?.error || 'Clearance failed.' });
@@ -276,7 +291,7 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
       });
       setFeedback({ type: 'warning', message: `Deficiency raised on ${selectedDeal.dealCode}. Returned to BDM/Client.` });
       setDeficiencyNotes('');
-      await fetchLegalQueue();
+      await fetchLegalQueue({ selectNextPending: true });
       onRefreshParent();
     } catch (err) {
       setFeedback({ type: 'error', message: err.response?.data?.error || 'Failed to raise deficiency.' });
@@ -298,7 +313,7 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
         message: `${selectedDeal.dealCode} returned to Accounts for payment/account re-verification.`,
       });
       setDeficiencyNotes('');
-      await fetchLegalQueue();
+      await fetchLegalQueue({ selectNextPending: true });
       onRefreshParent();
     } catch (err) {
       setFeedback({
