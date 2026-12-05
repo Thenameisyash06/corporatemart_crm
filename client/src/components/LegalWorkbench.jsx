@@ -28,11 +28,13 @@ import {
   FileCheck2,
   X,
   Search,
+  Download,
 } from 'lucide-react';
 import api from '../lib/api';
 import { uploadFileDirect } from '../lib/upload';
 import { toast } from '../context/ToastContext';
 import DealFinancialMetrics from './DealFinancialMetrics';
+import { exportLegalDealsToExcel } from '../lib/exportCsv';
 
 const COMMON_LEGAL_DEFICIENCIES = [
   'Director name spelling mismatch between PAN card and Aadhaar',
@@ -65,6 +67,7 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
   const [activeQueueTab, setActiveQueueTab] = useState('pending');
   const [forwardedAgreementFilter, setForwardedAgreementFilter] = useState('ALL'); // 'ALL' | 'WITH_AGREEMENT' | 'WITHOUT_AGREEMENT'
   const [queueSearch, setQueueSearch] = useState('');
+  const [exportingExcel, setExportingExcel] = useState(false);
 
   const fetchLegalQueue = async () => {
     try {
@@ -330,6 +333,48 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
   };
 
   // Helper document finders
+  const handleExportLegalExcel = async () => {
+    if (!deals || deals.length === 0) {
+      toast.warning('No legal deals available to export.');
+      return;
+    }
+    try {
+      setExportingExcel(true);
+      const filePaths = [];
+      deals.forEach((d) => {
+        if (d.legalAgreementUrl) filePaths.push(d.legalAgreementUrl);
+        (d.documents || []).forEach((doc) => {
+          const isUnsigned =
+            doc.documentType === 'LEGAL_AGREEMENT' ||
+            doc.title?.toLowerCase().includes('legal service agreement');
+          const isSigned =
+            doc.title?.toLowerCase().includes('signed document') ||
+            doc.title?.toLowerCase().includes('signed agreement');
+          if ((isUnsigned || isSigned) && doc.fileUrl) {
+            filePaths.push(doc.fileUrl);
+          }
+        });
+      });
+
+      let signedUrlMap = {};
+      if (filePaths.length > 0) {
+        const res = await api.post('/documents/signed-urls', {
+          filePaths: [...new Set(filePaths)],
+          expiresIn: 604800, // 7 days
+        });
+        signedUrlMap = res.data?.urls || {};
+      }
+
+      exportLegalDealsToExcel(deals, signedUrlMap, 'Legal_Compliance_Report.xlsx');
+      toast.success('Legal compliance Excel report exported with agreement links!');
+    } catch (err) {
+      console.error('Export legal Excel error:', err);
+      toast.error('Failed to export Legal Excel report.');
+    } finally {
+      setExportingExcel(false);
+    }
+  };
+
   const allDocs = selectedDeal?.documents || [];
   const companyPanDoc = allDocs.find(
     (d) => d.documentType === 'COMPANY_PAN' || (d.documentType === 'KYC_PAN' && d.title?.toLowerCase().includes('pan'))
@@ -433,7 +478,7 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
           </div>
         </div>
 
-        <div className="flex items-center space-x-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
           <div className="px-2.5 py-1 rounded-md bg-slate-100 border border-slate-200 text-slate-700 font-medium">
             {pendingQueueDeals.filter((d) => d.stage === 'STAGE_05_LEGAL_VERIFICATION').length} Awaiting Scrutiny
           </div>
@@ -445,6 +490,16 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
           <div className="px-2.5 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 font-medium">
             {forwardedQueueDeals.length} Forwarded
           </div>
+          <button
+            type="button"
+            onClick={handleExportLegalExcel}
+            disabled={exportingExcel || deals.length === 0}
+            className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold flex items-center gap-1.5 shadow-xs transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            title="Export all Legal deals with Unsigned & Signed Agreement links to Excel"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>{exportingExcel ? 'Exporting...' : 'Export Excel'}</span>
+          </button>
         </div>
       </div>
 

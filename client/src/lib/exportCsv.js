@@ -12,13 +12,14 @@ function formatPhone10Digits(phone) {
 }
 
 /**
- * Utility to export tabular data to an Excel (.xlsx) file with auto-fitted column widths and row heights.
+ * Build a styled, auto-fitted XLSX worksheet from headers & rows.
  */
-export function downloadCsv(filename, headers, rows) {
-  if (!rows || !rows.length) {
-    alert('No data available to export.');
-    return;
-  }
+function buildAutoFittedSheet(headers, rows, options = {}) {
+  const {
+    defaultLinkLabel = 'View Screenshot',
+    defaultLinkTooltip = 'Click to open payment screenshot',
+    maxRowHeight = 65,
+  } = options;
 
   const formatCell = (val) => {
     if (val === null || val === undefined) return '';
@@ -44,7 +45,7 @@ export function downloadCsv(filename, headers, rows) {
       const formatted = formatCell(value);
       if (typeof formatted === 'string' && /^https?:\/\//i.test(formatted)) {
         rawUrls[rIdx][cIdx] = formatted;
-        return 'View Screenshot';
+        return (typeof h === 'object' && h.linkLabel) || defaultLinkLabel;
       }
       return formatted;
     })
@@ -59,8 +60,10 @@ export function downloadCsv(filename, headers, rows) {
       const targetUrl = rawUrls[r][c];
       if (targetUrl) {
         const cellAddr = XLSX.utils.encode_cell({ r: r + 1, c });
+        const h = headers[c];
+        const tooltip = (typeof h === 'object' && h.linkTooltip) || defaultLinkTooltip;
         if (worksheet[cellAddr]) {
-          worksheet[cellAddr].l = { Target: targetUrl, Tooltip: 'Click to open payment screenshot' };
+          worksheet[cellAddr].l = { Target: targetUrl, Tooltip: tooltip };
         }
       }
     }
@@ -84,7 +87,7 @@ export function downloadCsv(filename, headers, rows) {
 
   // Auto-fit each row height based on explicit newlines and wrapped content (compact & readable)
   worksheet['!rows'] = aoa.map((row, rowIdx) => {
-    if (rowIdx === 0) return { hpt: 26 };
+    if (rowIdx === 0) return { hpt: 28 };
     let maxLines = 1;
     row.forEach((cell, colIdx) => {
       const cellStr = String(cell ?? '');
@@ -98,11 +101,27 @@ export function downloadCsv(filename, headers, rows) {
         maxLines = wrappedLineCount;
       }
     });
-    return { hpt: Math.min(Math.max(22, maxLines * 17 + 6), 65) };
+    return { hpt: Math.min(Math.max(22, maxLines * 17 + 6), maxRowHeight) };
   });
 
+  // Freeze header row for better Excel viewing
+  worksheet['!views'] = [{ state: 'frozen', ySplit: 1 }];
+
+  return worksheet;
+}
+
+/**
+ * Utility to export tabular data to an Excel (.xlsx) file with auto-fitted column widths and row heights.
+ */
+export function downloadCsv(filename, headers, rows, options = {}) {
+  if (!rows || !rows.length) {
+    alert('No data available to export.');
+    return;
+  }
+
+  const worksheet = buildAutoFittedSheet(headers, rows, options);
   const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, worksheet, 'Report');
+  XLSX.utils.book_append_sheet(workbook, worksheet, options.sheetName || 'Report');
 
   const baseName = filename.replace(/\.(csv|xlsx?)$/i, '');
   const safeFilename = `${baseName}.xlsx`;
@@ -592,4 +611,157 @@ export function exportAccountsPaymentsToCsv(
   });
 
   downloadCsv(filename, headers, rows);
+}
+
+/**
+ * Format Legal Scrutiny & Compliance deals (with Unsigned & Signed Legal Agreement links)
+ * into a multi-sheet Excel (.xlsx) workbook with frozen headers and auto-fitted layout.
+ */
+export function exportLegalDealsToExcel(
+  deals,
+  signedUrlMap = {},
+  filename = 'CorporateMart_Legal_Compliance_Report.xlsx'
+) {
+  if (!deals || !deals.length) {
+    alert('No legal deals available to export.');
+    return;
+  }
+
+  const headers = [
+    { key: 'dealCode', label: 'Deal Code' },
+    { key: 'queueStatus', label: 'Legal Queue Status' },
+    { key: 'stage', label: 'Workflow Stage' },
+    { key: 'companyName', label: 'Company / Client Name' },
+    { key: 'clientName', label: 'Contact Person' },
+    { key: 'phone', label: 'Phone' },
+    { key: 'email', label: 'Email' },
+    { key: 'panNumber', label: 'Company PAN' },
+    { key: 'gstStatus', label: 'GST Status' },
+    { key: 'gstin', label: 'GSTIN' },
+    { key: 'billingAddress', label: 'Registered / Billing Address' },
+    { key: 'directors', label: 'Directors (Name / DIN / PAN)' },
+    { key: 'services', label: 'Services Included' },
+    { key: 'bdm', label: 'Primary BDM' },
+    { key: 'totalAmount', label: 'Deal Value (₹)' },
+    { key: 'amountReceived', label: 'Amount Received (₹)' },
+    { key: 'pendingAmount', label: 'Pending Balance (₹)' },
+    {
+      key: 'unsignedAgreementLink',
+      label: 'Unsigned Legal Agreement Link',
+      linkLabel: 'View Unsigned Agreement',
+      linkTooltip: 'Click to open unsigned legal service agreement',
+    },
+    {
+      key: 'signedAgreementLink',
+      label: 'Signed Legal Agreement Link',
+      linkLabel: 'View Signed Agreement',
+      linkTooltip: 'Click to open signed legal agreement',
+    },
+    { key: 'legalNotes', label: 'Legal Notes / Deficiency Remarks' },
+    { key: 'createdAt', label: 'Deal Created Date' },
+  ];
+
+  const rows = deals.map((d) => {
+    const docs = d.documents || [];
+    const unsignedDoc =
+      docs.find((doc) => doc.fileUrl && d.legalAgreementUrl && doc.fileUrl === d.legalAgreementUrl) ||
+      [...docs]
+        .filter(
+          (doc) =>
+            doc.documentType === 'LEGAL_AGREEMENT' ||
+            doc.title?.toLowerCase().includes('legal service agreement')
+        )
+        .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))[0] ||
+      null;
+
+    const unsignedPath = unsignedDoc?.fileUrl || d.legalAgreementUrl || '';
+    const hasUnsigned = Boolean(unsignedPath);
+
+    const signedDocs = [...docs]
+      .filter(
+        (doc) =>
+          doc.title?.toLowerCase().includes('signed document') ||
+          doc.title?.toLowerCase().includes('signed agreement')
+      )
+      .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+    const latestSignedDoc = signedDocs[0] || null;
+    const signedPath = latestSignedDoc?.fileUrl || '';
+    const hasSigned = Boolean(signedPath);
+
+    const isRejected = d.stage === 'STAGE_05_LEGAL_REJECTED';
+    const isPending = d.stage === 'STAGE_05_LEGAL_VERIFICATION';
+    const queueStatus = isRejected
+      ? 'DEFICIENCY RETURNED'
+      : isPending
+      ? 'PENDING SCRUTINY'
+      : 'FORWARDED';
+
+    const directorsText = (d.client?.directors || []).length
+      ? d.client.directors
+          .map((dir) => {
+            const parts = [dir.name || 'Director'];
+            if (dir.din) parts.push(`DIN: ${dir.din}`);
+            if (dir.pan) parts.push(`PAN: ${dir.pan}`);
+            return parts.join(' | ');
+          })
+          .join('\n')
+      : 'N/A';
+
+    const servicesText = (d.services || []).length
+      ? d.services.map((s) => `${s.serviceName}${s.serviceType ? ` (${s.serviceType})` : ''}`).join('\n')
+      : 'N/A';
+
+    return {
+      dealCode: d.dealCode || 'N/A',
+      queueStatus,
+      stage: formatStageName(d.stage),
+      companyName: d.client?.companyName || 'N/A',
+      clientName: d.client?.clientName || 'N/A',
+      phone: formatPhone10Digits(d.client?.phone),
+      email: d.client?.email || 'N/A',
+      panNumber: d.client?.panNumber || 'N/A',
+      gstStatus: d.client?.gstStatus ? 'Tax Invoice (GST)' : 'Commercial Receipt (Non-GST)',
+      gstin: d.client?.gstin || 'Non-GST',
+      billingAddress: d.client?.billingAddress || 'N/A',
+      directors: directorsText,
+      services: servicesText,
+      bdm: d.bdm?.fullName || 'N/A',
+      totalAmount: Number(d.totalAmount || 0).toLocaleString('en-IN'),
+      amountReceived: Number(d.amountReceived || 0).toLocaleString('en-IN'),
+      pendingAmount: Number(d.pendingAmount || 0).toLocaleString('en-IN'),
+      unsignedAgreementLink: hasUnsigned ? signedUrlMap[unsignedPath] || unsignedPath : 'Not Uploaded',
+      signedAgreementLink: hasSigned ? signedUrlMap[signedPath] || signedPath : 'Not Uploaded',
+      _hasUnsigned: hasUnsigned,
+      _hasSigned: hasSigned,
+      legalNotes: d.legalNotes || d.remarks || '-',
+      createdAt: d.createdAt ? new Date(d.createdAt).toLocaleDateString('en-IN') : 'N/A',
+    };
+  });
+
+  const sheetOpts = {
+    defaultLinkLabel: 'View Document',
+    defaultLinkTooltip: 'Click to open document',
+    maxRowHeight: 120,
+  };
+
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, buildAutoFittedSheet(headers, rows, sheetOpts), 'All Legal Deals');
+
+  const signedRows = rows.filter((r) => r._hasSigned);
+  if (signedRows.length > 0) {
+    XLSX.utils.book_append_sheet(workbook, buildAutoFittedSheet(headers, signedRows, sheetOpts), 'Signed Agreements');
+  }
+
+  const unsignedOnlyRows = rows.filter((r) => r._hasUnsigned && !r._hasSigned);
+  if (unsignedOnlyRows.length > 0) {
+    XLSX.utils.book_append_sheet(workbook, buildAutoFittedSheet(headers, unsignedOnlyRows, sheetOpts), 'Unsigned Only');
+  }
+
+  const missingRows = rows.filter((r) => !r._hasUnsigned && !r._hasSigned);
+  if (missingRows.length > 0) {
+    XLSX.utils.book_append_sheet(workbook, buildAutoFittedSheet(headers, missingRows, sheetOpts), 'Missing Agreements');
+  }
+
+  const baseName = filename.replace(/\.(csv|xlsx?)$/i, '');
+  XLSX.writeFile(workbook, `${baseName}.xlsx`);
 }

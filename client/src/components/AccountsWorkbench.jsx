@@ -21,6 +21,7 @@ import {
   MessageSquare,
   ShieldCheck,
   Download,
+  Search,
 } from 'lucide-react';
 import api from '../lib/api';
 import { toast } from '../context/ToastContext';
@@ -40,6 +41,7 @@ const COMMON_DISCREPANCY_REASONS = [
 export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpenDossier }) {
   const [deals, setDeals] = useState([]);
   const [activeQueueTab, setActiveQueueTab] = useState('pending'); // 'pending' | 'forwarded'
+  const [queueSearch, setQueueSearch] = useState('');
   const [selectedDeal, setSelectedDeal] = useState(null);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
@@ -71,7 +73,16 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
 
   const pendingDeals = deals.filter(isDealPendingInAccounts);
   const forwardedDeals = deals.filter((d) => !isDealPendingInAccounts(d));
-  const visibleQueueDeals = activeQueueTab === 'forwarded' ? forwardedDeals : pendingDeals;
+  const normalizedQueueSearch = queueSearch.trim().toLowerCase();
+  const matchesQueueSearch = (d) => {
+    if (!normalizedQueueSearch) return true;
+    return (
+      d.client?.companyName?.toLowerCase().includes(normalizedQueueSearch) ||
+      d.dealCode?.toLowerCase().includes(normalizedQueueSearch) ||
+      d.bdm?.fullName?.toLowerCase().includes(normalizedQueueSearch)
+    );
+  };
+  const visibleQueueDeals = (activeQueueTab === 'forwarded' ? forwardedDeals : pendingDeals).filter(matchesQueueSearch);
 
   const fetchAccountsQueue = async () => {
     try {
@@ -375,6 +386,28 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
               </button>
             </div>
 
+            {/* Search Company / Deal Code in Pending & Forwarded */}
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={queueSearch}
+                onChange={(e) => setQueueSearch(e.target.value)}
+                placeholder="Search company or deal code..."
+                className="w-full bg-white border border-slate-200 focus:border-slate-400 rounded-lg pl-8 pr-7 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none"
+              />
+              {queueSearch && (
+                <button
+                  type="button"
+                  onClick={() => setQueueSearch('')}
+                  title="Clear search"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
             {/* Pending vs Forwarded Tabs */}
             <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-lg border border-slate-200 text-xs">
               <button
@@ -416,9 +449,11 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
             {visibleQueueDeals.length === 0 ? (
               <div className="p-10 text-center text-slate-400 text-sm">
                 <CheckCircle2 className="w-7 h-7 text-slate-300 mx-auto mb-2" />
-                {activeQueueTab === 'forwarded'
-                  ? 'No forwarded deals yet.'
-                  : 'Queue is clear. No deals awaiting verification.'}
+                {normalizedQueueSearch
+                  ? `No deals match "${queueSearch.trim()}".`
+                  : activeQueueTab === 'forwarded'
+                    ? 'No forwarded deals yet.'
+                    : 'Queue is clear. No deals awaiting verification.'}
               </div>
             ) : (
               visibleQueueDeals.map((d) => {
