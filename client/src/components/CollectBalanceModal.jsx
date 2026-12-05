@@ -11,6 +11,7 @@ import {
   Building,
 } from 'lucide-react';
 import api from '../lib/api';
+import { uploadFileDirect } from '../lib/upload';
 import { toast } from '../context/ToastContext';
 import { RECEIVING_ACCOUNTS, calculateGst } from './DealFinancialMetrics';
 
@@ -89,27 +90,27 @@ export default function CollectBalanceModal({ deal, isOpen, onClose, onSuccess }
     try {
       setLoading(true);
 
-      const formData = new FormData();
-      formData.append('amount', val.toString());
-      formData.append('accountName', accountName);
-      formData.append('paymentMode', paymentMode);
-      formData.append(
-        'transactionReference',
-        isCash
-          ? (transactionReference.trim() || `Cash: Collected by ${cashCollectorName.trim()}`)
-          : (transactionReference.trim() || `Balance: ${paymentMode} - ${accountName}`)
-      );
-      if (isCash) {
-        formData.append('cashCollectorName', cashCollectorName.trim());
-      }
-      formData.append('paymentDate', paymentDate);
-      formData.append('notes', notes.trim());
+      let uploadedMeta = {};
       if (file) {
-        formData.append('file', file);
+        uploadedMeta = await uploadFileDirect({
+          file,
+          dealId: deal.id,
+          documentType: 'PAYMENT_PROOF',
+          subfolder: 'payments',
+        });
       }
 
-      await api.post(`/deals/${deal.id}/balance-payment`, formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
+      await api.post(`/deals/${deal.id}/balance-payment`, {
+        amount: val.toString(),
+        accountName,
+        paymentMode,
+        transactionReference: isCash
+          ? (transactionReference.trim() || `Cash: Collected by ${cashCollectorName.trim()}`)
+          : (transactionReference.trim() || `Balance: ${paymentMode} - ${accountName}`),
+        ...(isCash ? { cashCollectorName: cashCollectorName.trim() } : {}),
+        paymentDate,
+        notes: notes.trim(),
+        ...uploadedMeta,
       });
 
       toast.success('Balance payment recorded successfully! Sent to Accounts for verification.');
@@ -117,7 +118,7 @@ export default function CollectBalanceModal({ deal, isOpen, onClose, onSuccess }
       onClose();
     } catch (err) {
       console.error('Collect balance error:', err);
-      const msg = err.response?.data?.error || 'Failed to submit balance payment.';
+      const msg = err.response?.data?.error || err.message || 'Failed to submit balance payment.';
       setErrorMsg(msg);
       toast.error(msg);
     } finally {

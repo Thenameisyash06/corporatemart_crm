@@ -29,6 +29,7 @@ import {
   X,
 } from 'lucide-react';
 import api from '../lib/api';
+import { uploadFileDirect } from '../lib/upload';
 import { toast } from '../context/ToastContext';
 import DealFinancialMetrics from './DealFinancialMetrics';
 
@@ -129,11 +130,13 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
     try {
       setUploadingAgreement(true);
       setFeedback(null);
-      const formData = new FormData();
-      formData.append('file', fileToUpload);
-      const res = await api.post(`/deals/${selectedDeal.id}/legal-agreement`, formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
+      const uploadedMeta = await uploadFileDirect({
+        file: fileToUpload,
+        dealId: selectedDeal.id,
+        documentType: 'LEGAL_AGREEMENT',
+        subfolder: 'agreements',
       });
+      const res = await api.post(`/deals/${selectedDeal.id}/legal-agreement`, uploadedMeta);
       setFeedback({
         type: 'success',
         message: `Legal Service Agreement "${fileToUpload.name}" uploaded to vault successfully! Document will be automatically dispatched to client upon compliance approval below.`,
@@ -148,7 +151,7 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
     } catch (err) {
       setFeedback({
         type: 'error',
-        message: err.response?.data?.error || 'Failed to upload legal agreement.',
+        message: err.response?.data?.error || err.message || 'Failed to upload legal agreement.',
       });
     } finally {
       setUploadingAgreement(false);
@@ -161,12 +164,14 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
     try {
       setUploadingSignedAgreement(true);
       setFeedback(null);
-      const formData = new FormData();
-      formData.append('file', fileToUpload);
-
-      const res = await api.post(`/deals/${selectedDeal.id}/signed-agreement`, formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
+      const uploadedMeta = await uploadFileDirect({
+        file: fileToUpload,
+        dealId: selectedDeal.id,
+        documentType: 'OTHER',
+        subfolder: 'signed-documents',
       });
+
+      const res = await api.post(`/deals/${selectedDeal.id}/signed-agreement`, uploadedMeta);
 
       if (res.data?.deal) {
         setSelectedDeal(res.data.deal);
@@ -181,7 +186,7 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
     } catch (err) {
       setFeedback({
         type: 'error',
-        message: err.response?.data?.error || 'Failed to upload signed agreement.',
+        message: err.response?.data?.error || err.message || 'Failed to upload signed agreement.',
       });
     } finally {
       setUploadingSignedAgreement(false);
@@ -220,11 +225,13 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
 
       // If an agreement file is currently selected but not yet uploaded, upload it first
       if (agreementFile) {
-        const formData = new FormData();
-        formData.append('file', agreementFile);
-        const res = await api.post(`/deals/${selectedDeal.id}/legal-agreement`, formData, {
-          headers: { 'Content-Type': 'multipart/form-data' },
+        const uploadedMeta = await uploadFileDirect({
+          file: agreementFile,
+          dealId: selectedDeal.id,
+          documentType: 'LEGAL_AGREEMENT',
+          subfolder: 'agreements',
         });
+        const res = await api.post(`/deals/${selectedDeal.id}/legal-agreement`, uploadedMeta);
         if (res.data?.deal) {
           setSelectedDeal(res.data.deal);
         }

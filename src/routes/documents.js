@@ -1,26 +1,93 @@
 const express = require('express');
+const path = require('path');
 const router = express.Router();
 const multer = require('multer');
 const prisma = require('../lib/prisma');
-const { uploadFile, getSignedUrl, deleteFile } = require('../lib/storage');
+const { uploadFile, createSignedUploadUrl, buildDealFilePath, getSignedUrl, deleteFile } = require('../lib/storage');
 const { authenticateToken } = require('../middleware/auth');
+
+const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB
 
 // In-memory Multer storage for buffer processing
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 50 * 1024 * 1024 }, // 50MB
+  limits: { fileSize: MAX_FILE_SIZE }, // 50MB
+});
+
+function resolveSubfolder(documentType, explicitSubfolder) {
+  const allowedSubfolders = ['kyc', 'payments', 'deliverables', 'agreements', 'signed-documents'];
+  if (explicitSubfolder && allowedSubfolders.includes(explicitSubfolder)) {
+    return explicitSubfolder;
+  }
+  if (documentType === 'PAYMENT_PROOF') return 'payments';
+  if (documentType === 'FINAL_DELIVERABLE_CERTIFICATE') return 'deliverables';
+  if (documentType === 'LEGAL_AGREEMENT') return 'agreements';
+  return 'kyc';
+}
+
+/**
+ * POST /api/documents/signed-upload-url
+ * Generate a short-lived signed upload URL for direct client-to-Supabase upload.
+ * Bypasses Vercel's 4.5 MB serverless request payload limit.
+ */
+router.post('/signed-upload-url', authenticateToken, async (req, res) => {
+  try {
+    const { dealId, fileName, fileSize, documentType, subfolder, folder } = req.body || {};
+
+    if (!fileName || typeof fileName !== 'string') {
+      return res.status(400).json({ error: 'fileName is required.' });
+    }
+
+    if (fileSize !== undefined && Number(fileSize) > MAX_FILE_SIZE) {
+      return res.status(400).json({ error: 'File size exceeds the 50MB limit.' });
+    }
+
+    let targetPath;
+    if (folder === 'leads/quotations') {
+      const ext = path.extname(fileName).toLowerCase();
+      if (!['.pdf', '.doc', '.docx'].includes(ext)) {
+        return res.status(400).json({
+          error: `Invalid file format (${ext}). Only PDF (.pdf) and Word (.doc, .docx) quotation documents are allowed.`,
+        });
+      }
+      const cleanName = fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
+      targetPath = `leads/quotations/${Date.now()}_${cleanName}`;
+    } else {
+      if (!dealId) {
+        return res.status(400).json({ error: 'Deal ID is required.' });
+      }
+      const deal = await prisma.deal.findUnique({
+        where: { id: dealId },
+        select: { id: true, dealCode: true },
+      });
+      if (!deal) {
+        return res.status(404).json({ error: 'Deal not found.' });
+      }
+      targetPath = buildDealFilePath({
+        dealCode: deal.dealCode,
+        fileName,
+        subfolder: resolveSubfolder(documentType, subfolder),
+      });
+    }
+
+    const signed = await createSignedUploadUrl(targetPath);
+    return res.json(signed);
+  } catch (error) {
+    console.error('Signed upload URL error:', error);
+    return res.status(500).json({ error: `Failed to prepare file upload: ${error.message}` });
+  }
 });
 
 /**
  * POST /api/documents/upload
- * Upload document to Supabase Object Storage & record in PostgreSQL
+ * Upload document to Supabase Object Storage (or record direct-uploaded metadata) & save in PostgreSQL
  */
 router.post('/upload', authenticateToken, upload.single('file'), async (req, res) => {
   try {
-    const { dealId, documentType, title } = req.body;
+    const { dealId, documentType, title, filePath, fileName, fileSize, mimeType } = req.body;
     const file = req.file;
 
-    if (!file) {
+    if (!file && !filePath) {
       return res.status(400).json({ error: 'No file uploaded.' });
     }
 
@@ -36,31 +103,36 @@ router.post('/upload', authenticateToken, upload.single('file'), async (req, res
       return res.status(404).json({ error: 'Deal not found.' });
     }
 
-    // Determine subfolder based on documentType
-    let subfolder = 'kyc';
-    if (documentType === 'PAYMENT_PROOF') subfolder = 'payments';
-    if (documentType === 'FINAL_DELIVERABLE_CERTIFICATE') subfolder = 'deliverables';
-    if (documentType === 'LEGAL_AGREEMENT') subfolder = 'agreements';
+    let resolvedPath = filePath;
+    let resolvedFileName = fileName || 'document';
+    let resolvedFileSize = Number(fileSize) || 0;
+    let resolvedMimeType = mimeType || 'application/octet-stream';
 
-    // 1. Upload to Supabase Storage
-    const uploadResult = await uploadFile({
-      dealCode: deal.dealCode,
-      fileBuffer: file.buffer,
-      fileName: file.originalname,
-      mimeType: file.mimetype,
-      subfolder,
-    });
+    if (file) {
+      const subfolder = resolveSubfolder(documentType);
+      const uploadResult = await uploadFile({
+        dealCode: deal.dealCode,
+        fileBuffer: file.buffer,
+        fileName: file.originalname,
+        mimeType: file.mimetype,
+        subfolder,
+      });
+      resolvedPath = uploadResult.path;
+      resolvedFileName = file.originalname;
+      resolvedFileSize = file.size;
+      resolvedMimeType = file.mimetype;
+    }
 
     // 2. Save document record in PostgreSQL
     const docRecord = await prisma.document.create({
       data: {
         dealId: deal.id,
-        title: title || file.originalname,
+        title: title || resolvedFileName,
         documentType: documentType || 'OTHER',
-        fileUrl: uploadResult.path,
-        fileName: file.originalname,
-        fileSize: file.size,
-        mimeType: file.mimetype,
+        fileUrl: resolvedPath,
+        fileName: resolvedFileName,
+        fileSize: resolvedFileSize,
+        mimeType: resolvedMimeType,
         uploadedByUserId: req.user.id,
         isVerified: ['LEGAL', 'ADMIN'].includes(req.user.role) && documentType === 'LEGAL_AGREEMENT',
         verifiedByRole: ['LEGAL', 'ADMIN'].includes(req.user.role) && documentType === 'LEGAL_AGREEMENT' ? 'LEGAL' : null,
@@ -79,7 +151,7 @@ router.post('/upload', authenticateToken, upload.single('file'), async (req, res
       if (targetPayment) {
         await prisma.payment.update({
           where: { id: targetPayment.id },
-          data: { paymentProofUrl: uploadResult.path },
+          data: { paymentProofUrl: resolvedPath },
         });
         if (targetPayment.status === 'VERIFIED') {
           await prisma.document.update({
@@ -107,7 +179,7 @@ router.post('/upload', authenticateToken, upload.single('file'), async (req, res
     if (documentType === 'COMPANY_PAN' || (documentType === 'KYC_PAN' && title?.toLowerCase().includes('company pan'))) {
       await prisma.client.update({
         where: { id: deal.clientId },
-        data: { companyPanUrl: uploadResult.path },
+        data: { companyPanUrl: resolvedPath },
       });
     }
 
@@ -115,7 +187,7 @@ router.post('/upload', authenticateToken, upload.single('file'), async (req, res
     if (documentType === 'LEGAL_AGREEMENT' || title?.toLowerCase().includes('legal agreement') || title?.toLowerCase().includes('service agreement')) {
       await prisma.deal.update({
         where: { id: deal.id },
-        data: { legalAgreementUrl: uploadResult.path },
+        data: { legalAgreementUrl: resolvedPath },
       });
     }
 

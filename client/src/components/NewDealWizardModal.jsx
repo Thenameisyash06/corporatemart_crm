@@ -16,6 +16,7 @@ import {
   Search,
 } from 'lucide-react';
 import api from '../lib/api';
+import { uploadDealDocument } from '../lib/upload';
 import { toast } from '../context/ToastContext';
 import DealFinancialMetrics, { RECEIVING_ACCOUNTS, isNonGstAccount, calculateGst } from './DealFinancialMetrics';
 import CountryCodePhoneInput from './CountryCodePhoneInput';
@@ -764,25 +765,21 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
 
       // 1. Upload mandatory COI (when not an incorporation service)
       if (!isIncorporationDeal && coiFile) {
-        const coiFormData = new FormData();
-        coiFormData.append('dealId', dealId);
-        coiFormData.append('documentType', 'INCORPORATION_FORM');
-        coiFormData.append('title', `Certificate of Incorporation (COI) - ${form.companyName}`);
-        coiFormData.append('file', coiFile);
-        await api.post('/documents/upload', coiFormData, {
-          headers: { 'Content-Type': 'multipart/form-data' },
+        await uploadDealDocument({
+          dealId,
+          documentType: 'INCORPORATION_FORM',
+          title: `Certificate of Incorporation (COI) - ${form.companyName}`,
+          file: coiFile,
         });
       }
 
       // 2. Upload mandatory Company PAN document
       if (companyPanFile) {
-        const panFormData = new FormData();
-        panFormData.append('dealId', dealId);
-        panFormData.append('documentType', 'COMPANY_PAN');
-        panFormData.append('title', `Company PAN - ${form.companyName}`);
-        panFormData.append('file', companyPanFile);
-        await api.post('/documents/upload', panFormData, {
-          headers: { 'Content-Type': 'multipart/form-data' },
+        await uploadDealDocument({
+          dealId,
+          documentType: 'COMPANY_PAN',
+          title: `Company PAN - ${form.companyName}`,
+          file: companyPanFile,
         });
       }
 
@@ -792,49 +789,41 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
         const dirNameSuffix = dir?.name?.trim() ? ` - ${dir.name.trim()}` : '';
 
         if (directorAadhaarFiles[idx]) {
-          const aadhaarData = new FormData();
-          aadhaarData.append('dealId', dealId);
-          aadhaarData.append('documentType', 'KYC_AADHAAR');
-          aadhaarData.append('title', `Director ${idx + 1} Aadhaar${dirNameSuffix}`);
-          aadhaarData.append('file', directorAadhaarFiles[idx]);
-          await api.post('/documents/upload', aadhaarData, {
-            headers: { 'Content-Type': 'multipart/form-data' },
+          await uploadDealDocument({
+            dealId,
+            documentType: 'KYC_AADHAAR',
+            title: `Director ${idx + 1} Aadhaar${dirNameSuffix}`,
+            file: directorAadhaarFiles[idx],
           });
         }
 
         if (directorPanFiles[idx]) {
-          const dirPanData = new FormData();
-          dirPanData.append('dealId', dealId);
-          dirPanData.append('documentType', 'KYC_PAN');
-          dirPanData.append('title', `Director ${idx + 1} PAN${dirNameSuffix}`);
-          dirPanData.append('file', directorPanFiles[idx]);
-          await api.post('/documents/upload', dirPanData, {
-            headers: { 'Content-Type': 'multipart/form-data' },
+          await uploadDealDocument({
+            dealId,
+            documentType: 'KYC_PAN',
+            title: `Director ${idx + 1} PAN${dirNameSuffix}`,
+            file: directorPanFiles[idx],
           });
         }
       }
 
       // 4. Upload Payment Proof
       if (paymentProofFile) {
-        const formData = new FormData();
-        formData.append('dealId', dealId);
-        formData.append('documentType', 'PAYMENT_PROOF');
-        formData.append('title', `Payment Proof - ${form.transactionReference || form.paymentMode || 'Proof'}`);
-        formData.append('file', paymentProofFile);
-        await api.post('/documents/upload', formData, {
-          headers: { 'Content-Type': 'multipart/form-data' },
+        await uploadDealDocument({
+          dealId,
+          documentType: 'PAYMENT_PROOF',
+          title: `Payment Proof - ${form.transactionReference || form.paymentMode || 'Proof'}`,
+          file: paymentProofFile,
         });
       }
 
       // 5. Upload optional additional supporting KYC files
       for (const file of kycFiles) {
-        const formData = new FormData();
-        formData.append('dealId', dealId);
-        formData.append('documentType', 'OTHER');
-        formData.append('title', file.name);
-        formData.append('file', file);
-        await api.post('/documents/upload', formData, {
-          headers: { 'Content-Type': 'multipart/form-data' },
+        await uploadDealDocument({
+          dealId,
+          documentType: 'OTHER',
+          title: file.name,
+          file,
         });
       }
 

@@ -44,6 +44,7 @@ import {
   IndianRupee,
 } from 'lucide-react';
 import api from '../lib/api';
+import { uploadDealDocument } from '../lib/upload';
 import { toast } from '../context/ToastContext';
 import {
   exportOpsServicesToCsv,
@@ -1124,13 +1125,11 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
       setFeedback(null);
 
       if (deliverableFile) {
-        const formData = new FormData();
-        formData.append('dealId', target.id);
-        formData.append('documentType', 'FINAL_DELIVERABLE_CERTIFICATE');
-        formData.append('title', `Final Deliverable Certificate - ${deliverableFile.name}`);
-        formData.append('file', deliverableFile);
-        await api.post('/documents/upload', formData, {
-          headers: { 'Content-Type': 'multipart/form-data' },
+        await uploadDealDocument({
+          dealId: target.id,
+          documentType: 'FINAL_DELIVERABLE_CERTIFICATE',
+          title: `Final Deliverable Certificate - ${deliverableFile.name}`,
+          file: deliverableFile,
         });
       }
 
@@ -1335,17 +1334,11 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
 
       // 1. Upload all deliverable files
       for (const slot of filesToUpload) {
-        const formData = new FormData();
-        formData.append('dealId', dealId);
-        formData.append('documentType', 'FINAL_DELIVERABLE_CERTIFICATE');
-        formData.append(
-          'title',
-          slot.title?.trim() || `Deliverable Certificate - ${slot.file.name}`
-        );
-        formData.append('file', slot.file);
-
-        await api.post('/documents/upload', formData, {
-          headers: { 'Content-Type': 'multipart/form-data' },
+        await uploadDealDocument({
+          dealId,
+          documentType: 'FINAL_DELIVERABLE_CERTIFICATE',
+          title: slot.title?.trim() || `Deliverable Certificate - ${slot.file.name}`,
+          file: slot.file,
         });
       }
 
@@ -1458,13 +1451,11 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
     try {
       setIsUploadingDoc(true);
       setFeedback(null);
-      const formData = new FormData();
-      formData.append('dealId', dealId);
-      formData.append('documentType', 'FINAL_DELIVERABLE_CERTIFICATE');
-      formData.append('title', `Final Deliverable Certificate - ${fileToUpload.name}`);
-      formData.append('file', fileToUpload);
-      await api.post('/documents/upload', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
+      await uploadDealDocument({
+        dealId,
+        documentType: 'FINAL_DELIVERABLE_CERTIFICATE',
+        title: `Final Deliverable Certificate - ${fileToUpload.name}`,
+        file: fileToUpload,
       });
       setFeedback({ type: 'success', message: `Deliverable certificate "${fileToUpload.name}" attached successfully!` });
       setDeliverableFile(null);
@@ -1473,7 +1464,7 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
       await fetchOpsData();
       if (onRefreshParent) onRefreshParent();
     } catch (err) {
-      setFeedback({ type: 'error', message: err.response?.data?.error || 'Failed to upload certificate.' });
+      setFeedback({ type: 'error', message: err.response?.data?.error || err.message || 'Failed to upload certificate.' });
     } finally {
       setIsUploadingDoc(false);
     }
@@ -1492,14 +1483,11 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
     try {
       setIsUploadingDoc(true);
       setFeedback(null);
-      const formData = new FormData();
-      formData.append('dealId', dealId);
-      formData.append('documentType', uploadDocType || 'OTHER');
-      formData.append('title', uploadDocTitle.trim() || uploadDocFile.name);
-      formData.append('file', uploadDocFile);
-
-      await api.post('/documents/upload', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
+      await uploadDealDocument({
+        dealId,
+        documentType: uploadDocType || 'OTHER',
+        title: uploadDocTitle.trim() || uploadDocFile.name,
+        file: uploadDocFile,
       });
 
       setFeedback({ type: 'success', message: `File "${uploadDocFile.name}" attached successfully to deal dossier!` });
@@ -1511,7 +1499,7 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
       await fetchOpsData();
       if (onRefreshParent) onRefreshParent();
     } catch (err) {
-      setFeedback({ type: 'error', message: err.response?.data?.error || 'Failed to attach document.' });
+      setFeedback({ type: 'error', message: err.response?.data?.error || err.message || 'Failed to attach document.' });
     } finally {
       setIsUploadingDoc(false);
     }

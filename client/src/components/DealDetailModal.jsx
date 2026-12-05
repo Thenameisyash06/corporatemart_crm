@@ -27,6 +27,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import api from '../lib/api';
+import { uploadDealDocument } from '../lib/upload';
 import { toast } from '../context/ToastContext';
 import { STAGE_CONFIG } from './DealsTable';
 import CollectBalanceModal from './CollectBalanceModal';
@@ -82,13 +83,11 @@ export default function DealDetailModal({ dealId, isOpen, onClose, currentUser, 
     if (!uploadDocFile) return;
     try {
       setIsUploadingDoc(true);
-      const formData = new FormData();
-      formData.append('dealId', deal.id);
-      formData.append('documentType', uploadDocType || 'OTHER');
-      formData.append('title', uploadDocTitle.trim() || uploadDocFile.name);
-      formData.append('file', uploadDocFile);
-      await api.post('/documents/upload', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
+      await uploadDealDocument({
+        dealId: deal.id,
+        documentType: uploadDocType || 'OTHER',
+        title: uploadDocTitle.trim() || uploadDocFile.name,
+        file: uploadDocFile,
       });
       toast.success('Document uploaded to deal vault!');
       setUploadDocFile(null);
@@ -96,7 +95,7 @@ export default function DealDetailModal({ dealId, isOpen, onClose, currentUser, 
       await fetchDeal();
       if (onRefreshParent) onRefreshParent();
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Failed to upload document.');
+      toast.error(err.response?.data?.error || err.message || 'Failed to upload document.');
     } finally {
       setIsUploadingDoc(false);
     }
@@ -285,13 +284,11 @@ export default function DealDetailModal({ dealId, isOpen, onClose, currentUser, 
       setActionLoading(true);
 
       if (deliverableFile) {
-        const formData = new FormData();
-        formData.append('dealId', deal.id);
-        formData.append('documentType', 'FINAL_DELIVERABLE_CERTIFICATE');
-        formData.append('title', `Final Certificate - ${deliverableFile.name}`);
-        formData.append('file', deliverableFile);
-        await api.post('/documents/upload', formData, {
-          headers: { 'Content-Type': 'multipart/form-data' },
+        await uploadDealDocument({
+          dealId: deal.id,
+          documentType: 'FINAL_DELIVERABLE_CERTIFICATE',
+          title: `Final Certificate - ${deliverableFile.name}`,
+          file: deliverableFile,
         });
       }
 
@@ -300,7 +297,7 @@ export default function DealDetailModal({ dealId, isOpen, onClose, currentUser, 
       await fetchDeal();
       onRefreshParent();
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Failed to complete service.');
+      toast.error(err.response?.data?.error || err.message || 'Failed to complete service.');
     } finally {
       setActionLoading(false);
     }
