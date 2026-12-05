@@ -63,7 +63,7 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
   const [signedAgreementFile, setSignedAgreementFile] = useState(null);
   const [uploadingSignedAgreement, setUploadingSignedAgreement] = useState(false);
 
-  // Queue tabs: 'pending' | 'forwarded'
+  // Queue tabs: 'pending' | 'forwarded' | 'signed'
   const [activeQueueTab, setActiveQueueTab] = useState('pending');
   const [forwardedAgreementFilter, setForwardedAgreementFilter] = useState('ALL'); // 'ALL' | 'WITH_AGREEMENT' | 'WITHOUT_AGREEMENT'
   const [queueSearch, setQueueSearch] = useState('');
@@ -431,6 +431,15 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
             doc.title?.toLowerCase().includes('legal service agreement')
         )
     );
+  const dealHasSignedAgreement = (d) =>
+    Boolean(
+      d?.documents?.some(
+        (doc) =>
+          doc.title?.toLowerCase().includes('signed document') ||
+          doc.title?.toLowerCase().includes('signed agreement')
+      )
+    );
+  const signedAgreementsQueueDeals = deals.filter(dealHasSignedAgreement);
   const normalizedQueueSearch = queueSearch.trim().toLowerCase();
   const matchesQueueSearch = (d) => {
     if (!normalizedQueueSearch) return true;
@@ -447,7 +456,9 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
           if (forwardedAgreementFilter === 'WITHOUT_AGREEMENT') return !dealHasAgreement(d);
           return true;
         })
-      : pendingQueueDeals
+      : activeQueueTab === 'signed'
+        ? signedAgreementsQueueDeals
+        : pendingQueueDeals
   ).filter(matchesQueueSearch);
   const paymentProofDocs = allDocs.filter((d) => d.documentType === 'PAYMENT_PROOF');
   const directorKycDocs = allDocs.filter((d) => ['KYC_PAN', 'KYC_AADHAAR', 'ADDRESS_PROOF'].includes(d.documentType));
@@ -572,12 +583,12 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
               )}
             </div>
 
-            {/* Pending vs Forwarded Tabs */}
-            <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-lg border border-slate-200 text-xs">
+            {/* Pending vs Forwarded vs Signed Agreements Tabs */}
+            <div className="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200 text-xs">
               <button
                 type="button"
                 onClick={() => setActiveQueueTab('pending')}
-                className={`py-1.5 px-2 rounded-md font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                className={`py-1.5 px-1.5 rounded-md font-bold transition flex items-center justify-center gap-1 cursor-pointer ${
                   activeQueueTab === 'pending'
                     ? 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -591,7 +602,7 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
               <button
                 type="button"
                 onClick={() => setActiveQueueTab('forwarded')}
-                className={`py-1.5 px-2 rounded-md font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                className={`py-1.5 px-1.5 rounded-md font-bold transition flex items-center justify-center gap-1 cursor-pointer ${
                   activeQueueTab === 'forwarded'
                     ? 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -600,6 +611,21 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
                 <span>Forwarded</span>
                 <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-800">
                   {forwardedQueueDeals.length}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveQueueTab('signed')}
+                title="Signed Agreements"
+                className={`py-1.5 px-1.5 rounded-md font-bold transition flex items-center justify-center gap-1 cursor-pointer ${
+                  activeQueueTab === 'signed'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <span>Signed</span>
+                <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-violet-100 text-violet-800">
+                  {signedAgreementsQueueDeals.length}
                 </span>
               </button>
             </div>
@@ -637,7 +663,9 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
                   ? `No deals match "${queueSearch.trim()}".`
                   : activeQueueTab === 'forwarded'
                     ? 'No forwarded deals match this filter.'
-                    : 'Queue is clear. No files awaiting legal scrutiny.'}
+                    : activeQueueTab === 'signed'
+                      ? 'No deals with signed agreements yet.'
+                      : 'Queue is clear. No files awaiting legal scrutiny.'}
               </div>
             ) : (
               visibleQueueDeals.map((d) => {
