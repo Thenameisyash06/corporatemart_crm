@@ -27,6 +27,7 @@ import {
   Send,
   FileCheck2,
   X,
+  Search,
 } from 'lucide-react';
 import api from '../lib/api';
 import { uploadFileDirect } from '../lib/upload';
@@ -63,6 +64,7 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
   // Queue tabs: 'pending' | 'forwarded'
   const [activeQueueTab, setActiveQueueTab] = useState('pending');
   const [forwardedAgreementFilter, setForwardedAgreementFilter] = useState('ALL'); // 'ALL' | 'WITH_AGREEMENT' | 'WITHOUT_AGREEMENT'
+  const [queueSearch, setQueueSearch] = useState('');
 
   const fetchLegalQueue = async () => {
     try {
@@ -369,14 +371,24 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
             doc.title?.toLowerCase().includes('legal service agreement')
         )
     );
-  const visibleQueueDeals =
+  const normalizedQueueSearch = queueSearch.trim().toLowerCase();
+  const matchesQueueSearch = (d) => {
+    if (!normalizedQueueSearch) return true;
+    return (
+      d.client?.companyName?.toLowerCase().includes(normalizedQueueSearch) ||
+      d.dealCode?.toLowerCase().includes(normalizedQueueSearch) ||
+      d.bdm?.fullName?.toLowerCase().includes(normalizedQueueSearch)
+    );
+  };
+  const visibleQueueDeals = (
     activeQueueTab === 'forwarded'
       ? forwardedQueueDeals.filter((d) => {
           if (forwardedAgreementFilter === 'WITH_AGREEMENT') return dealHasAgreement(d);
           if (forwardedAgreementFilter === 'WITHOUT_AGREEMENT') return !dealHasAgreement(d);
           return true;
         })
-      : pendingQueueDeals;
+      : pendingQueueDeals
+  ).filter(matchesQueueSearch);
   const paymentProofDocs = allDocs.filter((d) => d.documentType === 'PAYMENT_PROOF');
   const directorKycDocs = allDocs.filter((d) => ['KYC_PAN', 'KYC_AADHAAR', 'ADDRESS_PROOF'].includes(d.documentType));
   const statutoryDocs = allDocs.filter((d) =>
@@ -468,6 +480,28 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
               </button>
             </div>
 
+            {/* Search Company / Deal Code in Pending & Forwarded */}
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={queueSearch}
+                onChange={(e) => setQueueSearch(e.target.value)}
+                placeholder="Search company or deal code..."
+                className="w-full bg-white border border-slate-200 focus:border-slate-400 rounded-lg pl-8 pr-7 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none"
+              />
+              {queueSearch && (
+                <button
+                  type="button"
+                  onClick={() => setQueueSearch('')}
+                  title="Clear search"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
             {/* Pending vs Forwarded Tabs */}
             <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-lg border border-slate-200 text-xs">
               <button
@@ -529,9 +563,11 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
             {visibleQueueDeals.length === 0 ? (
               <div className="p-10 text-center text-slate-400 text-sm">
                 <CheckCircle2 className="w-7 h-7 text-slate-300 mx-auto mb-2" />
-                {activeQueueTab === 'forwarded'
-                  ? 'No forwarded deals match this filter.'
-                  : 'Queue is clear. No files awaiting legal scrutiny.'}
+                {normalizedQueueSearch
+                  ? `No deals match "${queueSearch.trim()}".`
+                  : activeQueueTab === 'forwarded'
+                    ? 'No forwarded deals match this filter.'
+                    : 'Queue is clear. No files awaiting legal scrutiny.'}
               </div>
             ) : (
               visibleQueueDeals.map((d) => {
