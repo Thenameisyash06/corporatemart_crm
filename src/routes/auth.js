@@ -58,6 +58,7 @@ router.post('/login', async (req, res) => {
       user: {
         id: user.id,
         email: user.email,
+        workEmail: user.workEmail,
         fullName: user.fullName,
         role: user.role,
         phone: user.phone,
@@ -82,6 +83,7 @@ router.get('/me', authenticateToken, async (req, res) => {
       select: {
         id: true,
         email: true,
+        workEmail: true,
         fullName: true,
         role: true,
         phone: true,
@@ -170,6 +172,7 @@ router.put('/profile', authenticateToken, async (req, res) => {
       select: {
         id: true,
         email: true,
+        workEmail: true,
         fullName: true,
         role: true,
         phone: true,
@@ -204,6 +207,7 @@ router.get('/users', authenticateToken, async (req, res) => {
         id: true,
         fullName: true,
         email: true,
+        workEmail: true,
         role: true,
         phone: true,
       },

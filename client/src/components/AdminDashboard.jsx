@@ -404,6 +404,7 @@ export default function AdminDashboard({
   const [memberFormData, setMemberFormData] = useState({
     fullName: '',
     email: '',
+    workEmail: '',
     phone: '',
     password: '',
     salesTarget: '500000',
@@ -627,6 +628,7 @@ export default function AdminDashboard({
     setMemberFormData({
       fullName: '',
       email: '',
+      workEmail: '',
       phone: '',
       password: '',
       salesTarget: '200000',
@@ -659,6 +661,7 @@ export default function AdminDashboard({
     setMemberFormData({
       fullName: bdm.fullName || '',
       email: bdm.email || '',
+      workEmail: bdm.workEmail || '',
       phone: bdm.phone || '',
       password: '',
       salesTarget: String(bdm.salesTarget || 500000),
@@ -690,6 +693,7 @@ export default function AdminDashboard({
     try {
       const fullName = memberFormData.fullName.trim();
       const email = memberFormData.email.trim();
+      const workEmail = (memberFormData.workEmail || '').trim();
       const phone = memberFormData.phone.trim();
       const password = memberFormData.password.trim();
       const target = parseFloat(memberFormData.salesTarget);
@@ -702,7 +706,11 @@ export default function AdminDashboard({
       // Validation 2: Email format
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       if (!email || !emailRegex.test(email)) {
-        throw new Error('Please enter a valid corporate email address (e.g. name@corporatemart.com).');
+        throw new Error('Please enter a valid CRM email address (e.g. name@corporatemart.com).');
+      }
+
+      if (workEmail && !emailRegex.test(workEmail)) {
+        throw new Error('Please enter a valid work email address.');
       }
 
       // Validation 3: Mobile Phone format
@@ -734,6 +742,7 @@ export default function AdminDashboard({
       const payload = {
         fullName,
         email,
+        workEmail: workEmail || null,
         phone,
         salesTarget: target,
         isLeader: memberFormData.isLeader,
@@ -2151,7 +2160,7 @@ export default function AdminDashboard({
             )}
 
             <form onSubmit={handleSaveMember} className="space-y-4 text-xs">
-              {/* Full Name & Corporate Email */}
+              {/* Full Name & CRM Email */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="text-slate-700 font-semibold block mb-1">Full Name *</label>
@@ -2164,7 +2173,7 @@ export default function AdminDashboard({
                   />
                 </div>
                 <div>
-                  <label className="text-slate-700 font-semibold block mb-1">Corporate Email *</label>
+                  <label className="text-slate-700 font-semibold block mb-1">CRM Email *</label>
                   <input
                     type="email"
                     required
@@ -2173,6 +2182,18 @@ export default function AdminDashboard({
                     className="w-full bg-white border border-slate-300 rounded-lg p-2.5 text-slate-900 focus:outline-none focus:border-indigo-600 font-medium"
                   />
                 </div>
+              </div>
+
+              {/* Work Email */}
+              <div>
+                <label className="text-slate-700 font-semibold block mb-1">Work Email</label>
+                <input
+                  type="email"
+                  value={memberFormData.workEmail}
+                  onChange={(e) => setMemberFormData({ ...memberFormData, workEmail: e.target.value })}
+                  placeholder="name@corporate-mart.com"
+                  className="w-full bg-white border border-slate-300 rounded-lg p-2.5 text-slate-900 focus:outline-none focus:border-indigo-600 font-medium"
+                />
               </div>
 
               {/* Mobile Phone & Monthly Sales Target */}

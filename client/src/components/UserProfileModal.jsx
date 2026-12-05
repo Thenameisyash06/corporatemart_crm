@@ -245,7 +245,27 @@ export default function UserProfileModal({
                 </div>
               </div>
 
-              {/* Email Address */}
+              {/* CRM Email Address */}
+              <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50/70 border border-slate-200">
+                <div className="flex items-center gap-3 truncate mr-2">
+                  <div className="p-2 rounded-lg bg-white border border-slate-200 text-slate-600 shadow-2xs flex-shrink-0">
+                    <Mail className="w-4 h-4 text-indigo-600" />
+                  </div>
+                  <div className="truncate">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">
+                      CRM Email
+                    </span>
+                    <span className="text-xs font-bold text-slate-900 truncate block">
+                      {currentUser.email}
+                    </span>
+                  </div>
+                </div>
+                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full flex-shrink-0">
+                  <CheckCircle2 className="w-3 h-3" /> Verified
+                </span>
+              </div>
+
+              {/* Work Email Address */}
               <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50/70 border border-slate-200">
                 <div className="flex items-center gap-3 truncate mr-2">
                   <div className="p-2 rounded-lg bg-white border border-slate-200 text-slate-600 shadow-2xs flex-shrink-0">
@@ -256,13 +276,12 @@ export default function UserProfileModal({
                       Work Email
                     </span>
                     <span className="text-xs font-bold text-slate-900 truncate block">
-                      {currentUser.email}
+                      {currentUser.workEmail || (
+                        <span className="text-slate-400 font-normal italic">Not specified</span>
+                      )}
                     </span>
                   </div>
                 </div>
-                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full flex-shrink-0">
-                  <CheckCircle2 className="w-3 h-3" /> Verified
-                </span>
               </div>
 
               {/* Mobile Phone Number */}
