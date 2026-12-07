@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const multer = require('multer');
 const prisma = require('../lib/prisma');
-const { uploadFile } = require('../lib/storage');
+const { uploadFile, deleteFile } = require('../lib/storage');
 const { authenticateToken, requireRoles } = require('../middleware/auth');
 const { notifyCustomerStageChange, buildStageEmailHtml } = require('../lib/emailService');
 const { sendEmail } = require('../lib/mailer');
@@ -2108,6 +2108,87 @@ router.post(
     } catch (error) {
       console.error('Upload legal agreement error:', error);
       return res.status(500).json({ error: `Failed to upload legal agreement: ${error.message}` });
+    }
+  }
+);
+
+// -----------------------------------------------------------------------------
+// DELETE /api/deals/:id/legal-agreement - Delete Legal Service Agreement
+// -----------------------------------------------------------------------------
+router.delete(
+  '/:id/legal-agreement',
+  authenticateToken,
+  requireRoles('LEGAL', 'ADMIN'),
+  async (req, res) => {
+    try {
+      const deal = await prisma.deal.findUnique({
+        where: { id: req.params.id },
+        include: { documents: true },
+      });
+
+      if (!deal) {
+        return res.status(404).json({ error: 'Deal not found.' });
+      }
+
+      const agreementDocs = (deal.documents || []).filter(
+        (d) =>
+          d.documentType === 'LEGAL_AGREEMENT' ||
+          (deal.legalAgreementUrl && d.fileUrl === deal.legalAgreementUrl) ||
+          d.title?.toLowerCase().includes('legal service agreement')
+      );
+
+      const filePathsToDelete = [
+        ...new Set([
+          ...(deal.legalAgreementUrl ? [deal.legalAgreementUrl] : []),
+          ...agreementDocs.map((d) => d.fileUrl).filter(Boolean),
+        ]),
+      ];
+
+      for (const filePath of filePathsToDelete) {
+        try {
+          await deleteFile(filePath);
+        } catch (delErr) {
+          console.warn('Could not delete legal agreement file from storage:', filePath, delErr.message);
+        }
+      }
+
+      const updatedDeal = await prisma.$transaction(async (tx) => {
+        if (agreementDocs.length > 0) {
+          await tx.document.deleteMany({
+            where: {
+              id: { in: agreementDocs.map((d) => d.id) },
+            },
+          });
+        }
+
+        return tx.deal.update({
+          where: { id: deal.id },
+          data: { legalAgreementUrl: null },
+          include: {
+            client: { include: { directors: true } },
+            documents: true,
+            services: true,
+            payments: true,
+          },
+        });
+      });
+
+      await recordAuditLog({
+        dealId: deal.id,
+        userId: req.user.id,
+        action: 'LEGAL_AGREEMENT_DELETED',
+        fromStage: deal.stage,
+        toStage: deal.stage,
+        remarks: `Legal associate ${req.user.fullName} deleted Legal Service Agreement from deal ${deal.dealCode}.`,
+      });
+
+      return res.json({
+        message: 'Legal Agreement deleted successfully.',
+        deal: updatedDeal,
+      });
+    } catch (error) {
+      console.error('Delete legal agreement error:', error);
+      return res.status(500).json({ error: `Failed to delete legal agreement: ${error.message}` });
     }
   }
 );

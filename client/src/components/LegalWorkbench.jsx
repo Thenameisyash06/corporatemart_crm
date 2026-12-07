@@ -30,6 +30,7 @@ import {
   Search,
   Download,
   Calendar,
+  Trash2,
 } from 'lucide-react';
 import api from '../lib/api';
 import { uploadFileDirect } from '../lib/upload';
@@ -69,6 +70,7 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
   // Legal Agreement & Signed Agreement upload state
   const [agreementFile, setAgreementFile] = useState(null);
   const [uploadingAgreement, setUploadingAgreement] = useState(false);
+  const [deletingAgreement, setDeletingAgreement] = useState(false);
   const [isReplacingAgreement, setIsReplacingAgreement] = useState(false);
   const [isEmailingAgreement, setIsEmailingAgreement] = useState(false);
   const [signedAgreementFile, setSignedAgreementFile] = useState(null);
@@ -187,6 +189,33 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
       });
     } finally {
       setUploadingAgreement(false);
+    }
+  };
+
+  const handleDeleteAgreement = async () => {
+    if (!selectedDeal) return;
+    try {
+      setDeletingAgreement(true);
+      setFeedback(null);
+      const res = await api.delete(`/deals/${selectedDeal.id}/legal-agreement`);
+      setAgreementFile(null);
+      setIsReplacingAgreement(false);
+      if (res.data?.deal) {
+        setSelectedDeal(res.data.deal);
+      }
+      setFeedback({
+        type: 'success',
+        message: `Legal Service Agreement removed from ${selectedDeal.dealCode}.`,
+      });
+      await fetchLegalQueue();
+      onRefreshParent?.();
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        message: err.response?.data?.error || err.message || 'Failed to delete legal agreement.',
+      });
+    } finally {
+      setDeletingAgreement(false);
     }
   };
 
@@ -1308,9 +1337,19 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
                         <button
                           type="button"
                           onClick={() => setIsReplacingAgreement(true)}
-                          className="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 rounded-md text-xs font-semibold border border-slate-300 flex items-center gap-1.5 transition shadow-xs cursor-pointer"
+                          disabled={deletingAgreement}
+                          className="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 rounded-md text-xs font-semibold border border-slate-300 flex items-center gap-1.5 transition shadow-xs cursor-pointer disabled:opacity-50"
                         >
                           <RotateCcw className="w-3.5 h-3.5" /> Re-upload
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleDeleteAgreement}
+                          disabled={deletingAgreement}
+                          className="px-3 py-1.5 bg-white hover:bg-rose-50 text-rose-700 rounded-md text-xs font-semibold border border-rose-200 flex items-center gap-1.5 transition shadow-xs cursor-pointer disabled:opacity-50"
+                          title="Delete Legal Service Agreement"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" /> {deletingAgreement ? 'Deleting...' : 'Delete'}
                         </button>
                       </div>
                     </div>
