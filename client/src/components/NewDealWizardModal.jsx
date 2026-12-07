@@ -645,14 +645,11 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
       toast.warning(msg, 'Disbursement Selection Required');
       return false;
     }
-    if (form.hasDisbursement === 'YES') {
-      const pct = parseFloat(form.disbursementPercentage);
-      if (form.disbursementPercentage === '' || !Number.isFinite(pct) || pct < 0) {
-        const msg = 'Disbursement Percentage: Please enter a valid numeric or decimal percentage value.';
-        setError(msg);
-        toast.warning(msg, 'Disbursement Percentage Required');
-        return false;
-      }
+    if (form.hasDisbursement === 'YES' && !String(form.disbursementPercentage || '').trim()) {
+      const msg = 'Disbursement: Please enter a value.';
+      setError(msg);
+      toast.warning(msg, 'Disbursement Value Required');
+      return false;
     }
     setError(null);
     return true;
@@ -753,8 +750,8 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
         paymentType: pendingVal > 0 ? 'PART_PAYMENT' : 'FULL_PAYMENT',
         hasDisbursement: form.hasDisbursement,
         disbursementPercentage:
-          form.hasDisbursement === 'YES' && form.disbursementPercentage !== ''
-            ? parseFloat(form.disbursementPercentage)
+          form.hasDisbursement === 'YES' && String(form.disbursementPercentage || '').trim() !== ''
+            ? String(form.disbursementPercentage).trim()
             : null,
         lmsLeadId: !isEditMode && initialData?.lmsLeadId ? initialData.lmsLeadId : undefined,
         services: form.services.map((s) => {
@@ -1733,18 +1730,13 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
                       {form.hasDisbursement === 'YES' && (
                         <div className="relative flex-1 max-w-xs">
                           <input
-                            type="number"
-                            step="any"
-                            min="0"
+                            type="text"
                             value={form.disbursementPercentage}
                             onChange={(e) => setForm({ ...form, disbursementPercentage: e.target.value })}
-                            placeholder="Enter percentage (e.g. 10 or 12.5)"
-                            className="w-full bg-white border border-slate-300 rounded-lg pl-3 pr-8 py-2 text-xs font-semibold text-slate-900 focus:border-slate-800 focus:outline-none"
+                            placeholder="Enter disbursement value (e.g. 10, 12.5, etc.)"
+                            className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 focus:border-slate-800 focus:outline-none"
                             required
                           />
-                          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-500 pointer-events-none">
-                            %
-                          </span>
                         </div>
                       )}
                     </div>

@@ -1927,9 +1927,11 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                           <span className={`text-[10px] font-semibold px-2 py-0.5 rounded border ${activeTask.sectorBadge}`}>
                             {activeTask.sectorName}
                           </span>
-                          {activeDeal.disbursementPercentage !== null && activeDeal.disbursementPercentage !== undefined && (
+                          {activeDeal.disbursementPercentage !== null &&
+                            activeDeal.disbursementPercentage !== undefined &&
+                            String(activeDeal.disbursementPercentage).trim() !== '' && (
                             <span className="text-[10px] font-bold px-2 py-0.5 rounded border bg-indigo-50 text-indigo-800 border-indigo-200">
-                              Disbursement: {Number(activeDeal.disbursementPercentage)}%
+                              Disbursement: {String(activeDeal.disbursementPercentage).trim()}
                             </span>
                           )}
                         </div>
