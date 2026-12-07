@@ -41,8 +41,7 @@ export default function DealFinancialMetrics({
   const hasDisbursement =
     disbursementPercentage !== null &&
     disbursementPercentage !== undefined &&
-    disbursementPercentage !== '' &&
-    Number.isFinite(Number(disbursementPercentage));
+    String(disbursementPercentage).trim() !== '';
 
   return (
     <div className={`space-y-3 ${className}`}>
@@ -66,7 +65,7 @@ export default function DealFinancialMetrics({
               }`}
             >
               <Percent className="w-3 h-3" />
-              Disbursement: {hasDisbursement ? `Yes (${Number(disbursementPercentage)}%)` : 'No'}
+              Disbursement: {hasDisbursement ? `Yes (${String(disbursementPercentage).trim()})` : 'No'}
             </span>
             {receivingAccount && (
               <span className={`text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded border ${nonGst ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-white text-slate-700 border-slate-200'}`}>

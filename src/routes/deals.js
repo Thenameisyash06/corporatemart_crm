@@ -57,14 +57,11 @@ function resolveDisbursementPercentage(hasDisbursement, disbursementPercentage) 
   if (hasDisbursement === false || hasDisbursement === 'NO') {
     return null;
   }
-  if (disbursementPercentage === undefined || disbursementPercentage === null || disbursementPercentage === '') {
+  if (disbursementPercentage === undefined || disbursementPercentage === null) {
     return null;
   }
-  const parsed = parseFloat(disbursementPercentage);
-  if (!Number.isFinite(parsed) || parsed < 0) {
-    return null;
-  }
-  return Math.round(parsed * 100) / 100;
+  const str = String(disbursementPercentage).trim();
+  return str ? str : null;
 }
 
 /**
