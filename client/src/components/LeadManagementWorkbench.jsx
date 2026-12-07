@@ -1266,6 +1266,18 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
       list = list.filter((l) => isLeadFollowUpExceeded(l));
     }
 
+    const isClosedStageFilter =
+      selectedStageFilter === 'CLOSED_WON' ||
+      selectedStageFilter === 'CLOSED_LOST' ||
+      (selectedClientStatusFilter || '').toLowerCase() === 'lost';
+    if (selectedMonthFilter !== 'ALL' && !isClosedStageFilter) {
+      list = list.filter((l) => {
+        const ls = (l.leadStatus || '').toUpperCase();
+        const cs = (l.clientStatus || '').toLowerCase().trim();
+        return ls !== 'CLOSED_WON' && ls !== 'CLOSED_LOST' && cs !== 'lost' && cs !== 'closed';
+      });
+    }
+
     // Group associated child leads directly underneath their parent lead when both are visible
     const listIds = new Set(list.map((l) => l.id));
     const childrenByParent = {};
@@ -1290,7 +1302,7 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
     });
 
     return ordered;
-  }, [visibleLeads, leads, isAdmin, selectedLeaderFilter, selectedTeamMemberFilter, selectedMonthFilter, selectedLoggedDate, getLeadMonthBadge, pendingFollowUpFilter, getLeadOverdueInfo, overdueBdmFilter, overdueSortOrder]);
+  }, [visibleLeads, leads, isAdmin, selectedLeaderFilter, selectedTeamMemberFilter, selectedMonthFilter, selectedStageFilter, selectedClientStatusFilter, selectedLoggedDate, getLeadMonthBadge, pendingFollowUpFilter, getLeadOverdueInfo, overdueBdmFilter, overdueSortOrder]);
 
   // All overdue leads across available leads
   const allOverdueLeads = useMemo(() => {
