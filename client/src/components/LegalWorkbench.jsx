@@ -388,6 +388,17 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
     }
   };
 
+  const handlePreviewLocalFile = (file) => {
+    if (!file) return;
+    const objectUrl = URL.createObjectURL(file);
+    setPreviewDoc({
+      fileName: file.name,
+      mimeType: file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : ''),
+      signedUrl: objectUrl,
+      isObjectUrl: true,
+    });
+  };
+
   // Helper document finders
   const handleExportLegalExcel = async () => {
     if (!deals || deals.length === 0) {
@@ -1445,14 +1456,24 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
                       </span>
                       <div className="flex items-center gap-2 shrink-0">
                         {agreementFile && (
-                          <button
-                            type="button"
-                            onClick={() => setAgreementFile(null)}
-                            disabled={uploadingAgreement || actionLoading}
-                            className="px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-[11px] font-semibold cursor-pointer disabled:opacity-50"
-                          >
-                            Remove
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handlePreviewLocalFile(agreementFile)}
+                              disabled={uploadingAgreement || actionLoading}
+                              className="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                            >
+                              <Eye className="w-3 h-3" /> Preview
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setAgreementFile(null)}
+                              disabled={uploadingAgreement || actionLoading}
+                              className="px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                            >
+                              Remove
+                            </button>
+                          </>
                         )}
                         {agreementFile && isDealForwarded && (
                           <button
@@ -1679,7 +1700,12 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
                 {previewDoc.fileName}
               </div>
               <button
-                onClick={() => setPreviewDoc(null)}
+                onClick={() => {
+                  if (previewDoc?.isObjectUrl && previewDoc?.signedUrl) {
+                    URL.revokeObjectURL(previewDoc.signedUrl);
+                  }
+                  setPreviewDoc(null);
+                }}
                 className="p-1 text-slate-400 hover:text-slate-700 font-bold"
               >
                 ✕
@@ -1692,12 +1718,26 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
                   className="w-full h-full rounded border-0"
                   title="PDF Viewer"
                 />
-              ) : (
+              ) : previewDoc.mimeType?.startsWith('image/') || !previewDoc.isObjectUrl ? (
                 <img
                   src={previewDoc.signedUrl}
                   alt="Preview"
                   className="max-w-full max-h-full object-contain rounded"
                 />
+              ) : (
+                <div className="text-center p-6 space-y-3">
+                  <FileText className="w-10 h-10 text-slate-400 mx-auto" />
+                  <div className="text-xs font-semibold text-slate-700">
+                    Inline preview is not supported for this file type ({previewDoc.fileName}).
+                  </div>
+                  <a
+                    href={previewDoc.signedUrl}
+                    download={previewDoc.fileName}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800"
+                  >
+                    <Download className="w-3.5 h-3.5" /> Open / Download File
+                  </a>
+                </div>
               )}
             </div>
           </div>
