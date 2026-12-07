@@ -22,6 +22,7 @@ import {
   ShieldCheck,
   Download,
   Search,
+  Calendar,
 } from 'lucide-react';
 import api from '../lib/api';
 import { toast } from '../context/ToastContext';
@@ -38,10 +39,21 @@ const COMMON_DISCREPANCY_REASONS = [
   'Cheque realization is still pending with the bank',
 ];
 
+const getLocalDateKey = (dateValue) => {
+  if (!dateValue) return '';
+  const parsed = new Date(dateValue);
+  if (Number.isNaN(parsed.getTime())) return '';
+  return parsed.toLocaleDateString('en-CA');
+};
+
+const getAccountsRequestDateKey = (deal) =>
+  getLocalDateKey(deal?.bdmHandoverAt || deal?.createdAt);
+
 export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpenDossier }) {
   const [deals, setDeals] = useState([]);
   const [activeQueueTab, setActiveQueueTab] = useState('pending'); // 'pending' | 'forwarded'
   const [queueSearch, setQueueSearch] = useState('');
+  const [selectedDate, setSelectedDate] = useState('');
   const [selectedDeal, setSelectedDeal] = useState(null);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
@@ -71,8 +83,11 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
     );
   };
 
-  const pendingDeals = deals.filter(isDealPendingInAccounts);
-  const forwardedDeals = deals.filter((d) => !isDealPendingInAccounts(d));
+  const dateFilteredDeals = selectedDate
+    ? deals.filter((d) => getAccountsRequestDateKey(d) === selectedDate)
+    : deals;
+  const pendingDeals = dateFilteredDeals.filter(isDealPendingInAccounts);
+  const forwardedDeals = dateFilteredDeals.filter((d) => !isDealPendingInAccounts(d));
   const normalizedQueueSearch = queueSearch.trim().toLowerCase();
   const matchesQueueSearch = (d) => {
     if (!normalizedQueueSearch) return true;
@@ -386,26 +401,49 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
               </button>
             </div>
 
-            {/* Search Company / Deal Code in Pending & Forwarded */}
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                value={queueSearch}
-                onChange={(e) => setQueueSearch(e.target.value)}
-                placeholder="Search company or deal code..."
-                className="w-full bg-white border border-slate-200 focus:border-slate-400 rounded-lg pl-8 pr-7 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none"
-              />
-              {queueSearch && (
-                <button
-                  type="button"
-                  onClick={() => setQueueSearch('')}
-                  title="Clear search"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
+            {/* Search Company / Deal Code & Single Date Filter */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <div className="relative flex-1 min-w-0">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={queueSearch}
+                  onChange={(e) => setQueueSearch(e.target.value)}
+                  placeholder="Search company or deal code..."
+                  className="w-full bg-white border border-slate-200 focus:border-slate-400 rounded-lg pl-8 pr-7 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none"
+                />
+                {queueSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setQueueSearch('')}
+                    title="Clear search"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1.5 bg-white border border-slate-200 focus-within:border-slate-400 rounded-lg px-2 py-1.5 shrink-0">
+                <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0 pointer-events-none" />
+                <input
+                  type="date"
+                  value={selectedDate}
+                  onChange={(e) => setSelectedDate(e.target.value)}
+                  title="Filter accounts requests by date"
+                  className="bg-transparent text-xs text-slate-800 font-medium focus:outline-none"
+                />
+                {selectedDate && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDate('')}
+                    title="Clear date filter (show all dates)"
+                    className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* Pending vs Forwarded Tabs */}
@@ -451,9 +489,11 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
                 <CheckCircle2 className="w-7 h-7 text-slate-300 mx-auto mb-2" />
                 {normalizedQueueSearch
                   ? `No deals match "${queueSearch.trim()}".`
-                  : activeQueueTab === 'forwarded'
-                    ? 'No forwarded deals yet.'
-                    : 'Queue is clear. No deals awaiting verification.'}
+                  : selectedDate
+                    ? `No accounts requests found for ${selectedDate}.`
+                    : activeQueueTab === 'forwarded'
+                      ? 'No forwarded deals yet.'
+                      : 'Queue is clear. No deals awaiting verification.'}
               </div>
             ) : (
               visibleQueueDeals.map((d) => {

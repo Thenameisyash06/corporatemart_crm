@@ -431,12 +431,6 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
   const dateFilteredDeals = selectedDate
     ? deals.filter((d) => getLegalRequestDateKey(d) === selectedDate)
     : deals;
-  const pendingQueueDeals = dateFilteredDeals.filter(
-    (d) => d.stage === 'STAGE_05_LEGAL_VERIFICATION' || d.stage === 'STAGE_05_LEGAL_REJECTED'
-  );
-  const forwardedQueueDeals = dateFilteredDeals.filter(
-    (d) => d.stage !== 'STAGE_05_LEGAL_VERIFICATION' && d.stage !== 'STAGE_05_LEGAL_REJECTED'
-  );
   const dealHasAgreement = (d) =>
     Boolean(
       d?.legalAgreementUrl ||
@@ -454,7 +448,15 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
           doc.title?.toLowerCase().includes('signed agreement')
       )
     );
-  const signedAgreementsQueueDeals = dateFilteredDeals.filter(dealHasSignedAgreement);
+  const isForwardedStage = (d) =>
+    d.stage !== 'STAGE_05_LEGAL_VERIFICATION' && d.stage !== 'STAGE_05_LEGAL_REJECTED';
+  const pendingQueueDeals = dateFilteredDeals.filter((d) => !isForwardedStage(d));
+  const forwardedQueueDeals = dateFilteredDeals.filter(
+    (d) => isForwardedStage(d) && !dealHasSignedAgreement(d)
+  );
+  const signedAgreementsQueueDeals = dateFilteredDeals.filter(
+    (d) => isForwardedStage(d) && dealHasSignedAgreement(d)
+  );
   const normalizedQueueSearch = queueSearch.trim().toLowerCase();
   const matchesQueueSearch = (d) => {
     if (!normalizedQueueSearch) return true;
