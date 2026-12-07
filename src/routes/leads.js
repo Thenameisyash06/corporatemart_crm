@@ -866,6 +866,17 @@ router.get('/', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, res
           matchesTableFilter = false;
         }
       }
+      const isClosedStageFilter =
+        (leadStatus && ['CLOSED_WON', 'CLOSED_LOST'].includes(leadStatus.trim().toUpperCase())) ||
+        (clientStatus && ['lost', 'closed'].includes(clientStatus.trim().toLowerCase()));
+      const showClosedLeads = monthFilter === 'ALL' || isClosedStageFilter;
+      if (!showClosedLeads) {
+        const ls = (l.leadStatus || '').toUpperCase();
+        const cs = (l.clientStatus || '').toLowerCase().trim();
+        if (ls === 'CLOSED_WON' || ls === 'CLOSED_LOST' || cs === 'lost' || cs === 'closed') {
+          matchesTableFilter = false;
+        }
+      }
       if (teamMember && teamMember !== 'ALL') {
         const tm = teamMember.trim().toLowerCase();
         const b1 = (l.bdmName1 || '').toLowerCase();
