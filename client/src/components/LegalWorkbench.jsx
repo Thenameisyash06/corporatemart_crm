@@ -29,6 +29,7 @@ import {
   X,
   Search,
   Download,
+  Calendar,
 } from 'lucide-react';
 import api from '../lib/api';
 import { uploadFileDirect } from '../lib/upload';
@@ -45,6 +46,16 @@ const COMMON_LEGAL_DEFICIENCIES = [
   'Director passport photo is blurry / does not meet white background spec',
   'Company PAN Card image is illegible or does not match entered PAN number',
 ];
+
+const getLocalDateKey = (dateValue) => {
+  if (!dateValue) return '';
+  const parsed = new Date(dateValue);
+  if (Number.isNaN(parsed.getTime())) return '';
+  return parsed.toLocaleDateString('en-CA');
+};
+
+const getLegalRequestDateKey = (deal) =>
+  getLocalDateKey(deal?.accountsVerifiedAt || deal?.bdmHandoverAt || deal?.createdAt);
 
 export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDossier }) {
   const [deals, setDeals] = useState([]);
@@ -67,6 +78,7 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
   const [activeQueueTab, setActiveQueueTab] = useState('pending');
   const [forwardedAgreementFilter, setForwardedAgreementFilter] = useState('ALL'); // 'ALL' | 'WITH_AGREEMENT' | 'WITHOUT_AGREEMENT'
   const [queueSearch, setQueueSearch] = useState('');
+  const [selectedDate, setSelectedDate] = useState('');
   const [exportingExcel, setExportingExcel] = useState(false);
 
   const fetchLegalQueue = async ({ selectNextPending = false } = {}) => {
@@ -416,10 +428,13 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
       selectedDeal.stage !== 'STAGE_05_LEGAL_VERIFICATION' &&
       selectedDeal.stage !== 'STAGE_05_LEGAL_REJECTED'
   );
-  const pendingQueueDeals = deals.filter(
+  const dateFilteredDeals = selectedDate
+    ? deals.filter((d) => getLegalRequestDateKey(d) === selectedDate)
+    : deals;
+  const pendingQueueDeals = dateFilteredDeals.filter(
     (d) => d.stage === 'STAGE_05_LEGAL_VERIFICATION' || d.stage === 'STAGE_05_LEGAL_REJECTED'
   );
-  const forwardedQueueDeals = deals.filter(
+  const forwardedQueueDeals = dateFilteredDeals.filter(
     (d) => d.stage !== 'STAGE_05_LEGAL_VERIFICATION' && d.stage !== 'STAGE_05_LEGAL_REJECTED'
   );
   const dealHasAgreement = (d) =>
@@ -439,7 +454,7 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
           doc.title?.toLowerCase().includes('signed agreement')
       )
     );
-  const signedAgreementsQueueDeals = deals.filter(dealHasSignedAgreement);
+  const signedAgreementsQueueDeals = dateFilteredDeals.filter(dealHasSignedAgreement);
   const normalizedQueueSearch = queueSearch.trim().toLowerCase();
   const matchesQueueSearch = (d) => {
     if (!normalizedQueueSearch) return true;
@@ -561,26 +576,49 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
               </button>
             </div>
 
-            {/* Search Company / Deal Code in Pending & Forwarded */}
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                value={queueSearch}
-                onChange={(e) => setQueueSearch(e.target.value)}
-                placeholder="Search company or deal code..."
-                className="w-full bg-white border border-slate-200 focus:border-slate-400 rounded-lg pl-8 pr-7 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none"
-              />
-              {queueSearch && (
-                <button
-                  type="button"
-                  onClick={() => setQueueSearch('')}
-                  title="Clear search"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
+            {/* Search Company / Deal Code & Single Date Filter */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <div className="relative flex-1 min-w-0">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={queueSearch}
+                  onChange={(e) => setQueueSearch(e.target.value)}
+                  placeholder="Search company or deal code..."
+                  className="w-full bg-white border border-slate-200 focus:border-slate-400 rounded-lg pl-8 pr-7 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none"
+                />
+                {queueSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setQueueSearch('')}
+                    title="Clear search"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1.5 bg-white border border-slate-200 focus-within:border-slate-400 rounded-lg px-2 py-1.5 shrink-0">
+                <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0 pointer-events-none" />
+                <input
+                  type="date"
+                  value={selectedDate}
+                  onChange={(e) => setSelectedDate(e.target.value)}
+                  title="Filter legal requests by date"
+                  className="bg-transparent text-xs text-slate-800 font-medium focus:outline-none"
+                />
+                {selectedDate && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDate('')}
+                    title="Clear date filter (show all dates)"
+                    className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* Pending vs Forwarded vs Signed Agreements Tabs */}
@@ -661,11 +699,13 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
                 <CheckCircle2 className="w-7 h-7 text-slate-300 mx-auto mb-2" />
                 {normalizedQueueSearch
                   ? `No deals match "${queueSearch.trim()}".`
-                  : activeQueueTab === 'forwarded'
-                    ? 'No forwarded deals match this filter.'
-                    : activeQueueTab === 'signed'
-                      ? 'No deals with signed agreements yet.'
-                      : 'Queue is clear. No files awaiting legal scrutiny.'}
+                  : selectedDate
+                    ? `No legal requests found for ${selectedDate}.`
+                    : activeQueueTab === 'forwarded'
+                      ? 'No forwarded deals match this filter.'
+                      : activeQueueTab === 'signed'
+                        ? 'No deals with signed agreements yet.'
+                        : 'Queue is clear. No files awaiting legal scrutiny.'}
               </div>
             ) : (
               visibleQueueDeals.map((d) => {
