@@ -53,6 +53,20 @@ async function generateDealCode() {
  * Helper to record audit log entry
  */
 
+function resolveDisbursementPercentage(hasDisbursement, disbursementPercentage) {
+  if (hasDisbursement === false || hasDisbursement === 'NO') {
+    return null;
+  }
+  if (disbursementPercentage === undefined || disbursementPercentage === null || disbursementPercentage === '') {
+    return null;
+  }
+  const parsed = parseFloat(disbursementPercentage);
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    return null;
+  }
+  return Math.round(parsed * 100) / 100;
+}
+
 /**
  * Helper to resolve operations user ID (supports UUID, email, or mock ID with auto-provisioning)
  */
@@ -590,6 +604,8 @@ router.post('/', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, re
       sector,
       remarks,
       paymentRemarks,
+      hasDisbursement,
+      disbursementPercentage,
       accountName, // Account in which payment is received
       receivingAccount,
       cashCollectorName, // Name of person who collected cash (if CASH)
@@ -705,6 +721,7 @@ router.post('/', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, re
           amountReceived: receivedVal,
           pendingAmount: pendingVal,
           receivingAccount: selectedAccount.toUpperCase(),
+          disbursementPercentage: resolveDisbursementPercentage(hasDisbursement, disbursementPercentage),
           paymentType: paymentType || (pendingVal > 0 ? 'PART_PAYMENT' : 'FULL_PAYMENT'),
           isBdmEntryComplete: true,
           bdmHandoverAt: new Date(),
@@ -833,6 +850,8 @@ router.put('/:id', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, 
       sector,
       remarks,
       paymentRemarks,
+      hasDisbursement,
+      disbursementPercentage,
       accountName,
       receivingAccount,
       cashCollectorName,
@@ -1028,6 +1047,9 @@ router.put('/:id', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, 
           amountReceived: totalReceivedAll,
           pendingAmount: finalPendingVal,
           receivingAccount: selectedAccount.toUpperCase(),
+          ...(hasDisbursement !== undefined || disbursementPercentage !== undefined
+            ? { disbursementPercentage: resolveDisbursementPercentage(hasDisbursement, disbursementPercentage) }
+            : {}),
           paymentType: finalPendingVal > 0 ? 'PART_PAYMENT' : 'FULL_PAYMENT',
           remarks: (paymentRemarks || remarks || '').trim().toUpperCase() || null,
           isBdmEntryComplete: true,

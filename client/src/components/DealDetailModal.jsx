@@ -707,6 +707,7 @@ export default function DealDetailModal({ dealId, isOpen, onClose, currentUser, 
                   receivedAmount={deal.amountReceived}
                   pendingAmount={pendingAmount}
                   receivingAccount={deal.receivingAccount}
+                  disbursementPercentage={deal.disbursementPercentage}
                   onEditDealAmount={() => {
                     setIsEditingTotalDeal(true);
                     setEditingTotalAmount(deal.totalAmount || 0);

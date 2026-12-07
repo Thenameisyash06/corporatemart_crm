@@ -117,6 +117,14 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
           paymentMode: dealToEdit.payments?.[0]?.paymentMode || 'UPI',
           transactionReference: dealToEdit.payments?.[0]?.transactionReference || '',
           paymentDate: dealToEdit.payments?.[0]?.paymentDate ? dealToEdit.payments[0].paymentDate.split('T')[0] : new Date().toISOString().split('T')[0],
+          hasDisbursement:
+            dealToEdit.disbursementPercentage !== null && dealToEdit.disbursementPercentage !== undefined
+              ? 'YES'
+              : 'NO',
+          disbursementPercentage:
+            dealToEdit.disbursementPercentage !== null && dealToEdit.disbursementPercentage !== undefined
+              ? String(dealToEdit.disbursementPercentage)
+              : '',
         });
         setExistingDocs(dealToEdit.documents || []);
         setDeletedDocIds([]);
@@ -190,6 +198,8 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
           paymentMode: 'UPI',
           transactionReference: '',
           paymentDate: new Date().toISOString().split('T')[0],
+          hasDisbursement: '',
+          disbursementPercentage: '',
         });
         setExistingDocs([]);
         setDeletedDocIds([]);
@@ -227,6 +237,8 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
     // Designated account where payment is received
     accountName: RECEIVING_ACCOUNTS[0],
     cashCollectorName: '',
+    hasDisbursement: '',
+    disbursementPercentage: '',
 
     directors: [
       { name: '', din: '', pan: '', email: '', phone: '' },
@@ -627,6 +639,21 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
         return false;
       }
     }
+    if (!form.hasDisbursement) {
+      const msg = 'Disbursement Percentage: Please select Yes or No.';
+      setError(msg);
+      toast.warning(msg, 'Disbursement Selection Required');
+      return false;
+    }
+    if (form.hasDisbursement === 'YES') {
+      const pct = parseFloat(form.disbursementPercentage);
+      if (form.disbursementPercentage === '' || !Number.isFinite(pct) || pct < 0) {
+        const msg = 'Disbursement Percentage: Please enter a valid numeric or decimal percentage value.';
+        setError(msg);
+        toast.warning(msg, 'Disbursement Percentage Required');
+        return false;
+      }
+    }
     setError(null);
     return true;
   };
@@ -724,6 +751,11 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
         totalAmount: totalVal,
         amountReceived: receivedVal,
         paymentType: pendingVal > 0 ? 'PART_PAYMENT' : 'FULL_PAYMENT',
+        hasDisbursement: form.hasDisbursement,
+        disbursementPercentage:
+          form.hasDisbursement === 'YES' && form.disbursementPercentage !== ''
+            ? parseFloat(form.disbursementPercentage)
+            : null,
         lmsLeadId: !isEditMode && initialData?.lmsLeadId ? initialData.lmsLeadId : undefined,
         services: form.services.map((s) => {
           const dealFee = parseFloat(s.dealAmount !== undefined ? s.dealAmount : s.serviceFee) || 0;
@@ -1559,6 +1591,7 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
                   pendingAmount={pendingVal}
                   receivingAccount={form.accountName}
                   gstAmount={totalGst}
+                  disbursementPercentage={form.hasDisbursement === 'YES' ? form.disbursementPercentage : null}
                 />
               </div>
 
@@ -1673,6 +1706,49 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
                       )}
                     </div>
                   )}
+
+                  <div className="md:col-span-3 space-y-2">
+                    <label className="text-xs text-slate-800 font-bold block">
+                      Disbursement Percentage <span className="text-rose-500">*</span>
+                    </label>
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                      <select
+                        required
+                        value={form.hasDisbursement}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setForm({
+                            ...form,
+                            hasDisbursement: val,
+                            disbursementPercentage: val === 'YES' ? form.disbursementPercentage : '',
+                          });
+                        }}
+                        className="w-full sm:w-52 bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 focus:border-slate-800 focus:outline-none cursor-pointer"
+                      >
+                        <option value="">-- Select Yes or No --</option>
+                        <option value="YES">Yes</option>
+                        <option value="NO">No</option>
+                      </select>
+
+                      {form.hasDisbursement === 'YES' && (
+                        <div className="relative flex-1 max-w-xs">
+                          <input
+                            type="number"
+                            step="any"
+                            min="0"
+                            value={form.disbursementPercentage}
+                            onChange={(e) => setForm({ ...form, disbursementPercentage: e.target.value })}
+                            placeholder="Enter percentage (e.g. 10 or 12.5)"
+                            className="w-full bg-white border border-slate-300 rounded-lg pl-3 pr-8 py-2 text-xs font-semibold text-slate-900 focus:border-slate-800 focus:outline-none"
+                            required
+                          />
+                          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-500 pointer-events-none">
+                            %
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
 
                   <div className="md:col-span-3">
                     <label className="text-xs text-slate-700 font-semibold block mb-1">
