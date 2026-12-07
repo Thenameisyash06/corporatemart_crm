@@ -331,18 +331,33 @@ async function notifyCustomerStageChange({
   try {
     if (!dealId) return;
 
-    const deal = await prisma.deal.findUnique({
-      where: { id: dealId },
-      include: {
-        client: true,
-        services: true,
-        documents: true,
-        bdm: { select: { fullName: true, email: true, workEmail: true, phone: true } },
-        payments: {
-          orderBy: { trancheNumber: 'asc' },
+    const [deal, opsManagers] = await Promise.all([
+      prisma.deal.findUnique({
+        where: { id: dealId },
+        include: {
+          client: true,
+          services: true,
+          documents: true,
+          bdm: { select: { fullName: true, email: true, workEmail: true, phone: true } },
+          coBdms: { select: { fullName: true, email: true, workEmail: true, isActive: true } },
+          payments: {
+            orderBy: { trancheNumber: 'asc' },
+          },
         },
-      },
-    });
+      }),
+      prisma.user.findMany({
+        where: {
+          role: 'OPERATIONS',
+          isActive: true,
+          OR: [
+            { email: { equals: 'ops@corporatemart.com', mode: 'insensitive' } },
+            { fullName: { equals: 'Operation Manager', mode: 'insensitive' } },
+            { fullName: { equals: 'Operations Manager', mode: 'insensitive' } },
+          ],
+        },
+        select: { email: true, workEmail: true },
+      }),
+    ]);
 
     if (!deal || !deal.client || !deal.client.email) {
       console.log(`[EmailService] Skipping notification for deal ${deal?.dealCode || dealId}: No client email.`);
@@ -633,10 +648,36 @@ async function notifyCustomerStageChange({
     });
 
     const isLegalCcEvent = LEGAL_EMAIL_EVENTS.has(event) || Boolean(attachAgreement);
-    const resolvedCc = cc || (isLegalCcEvent ? LEGAL_CC_REPLY_EMAIL : undefined);
+    const explicitCcList = cc ? (Array.isArray(cc) ? cc : String(cc).split(/[,;]/)) : [];
+    const coBdmEmails = (deal.coBdms || [])
+      .filter((cb) => cb && cb.isActive !== false)
+      .map((cb) => cb.workEmail || cb.email)
+      .filter(Boolean);
+    const opsManagerEmails = (opsManagers || [])
+      .map((om) => om.workEmail || om.email)
+      .filter(Boolean);
+
+    const ccSet = new Set();
+    const resolvedCcList = [
+      ...explicitCcList,
+      ...(isLegalCcEvent ? [LEGAL_CC_REPLY_EMAIL] : []),
+      ...(bdmEmail ? [bdmEmail] : []),
+      ...coBdmEmails,
+      ...opsManagerEmails,
+    ]
+      .map((email) => (typeof email === 'string' ? email.trim() : ''))
+      .filter((email) => {
+        if (!email || !email.includes('@')) return false;
+        const lower = email.toLowerCase();
+        if (lower === clientEmail.toLowerCase() || ccSet.has(lower)) return false;
+        ccSet.add(lower);
+        return true;
+      });
+
+    const resolvedCc = resolvedCcList.length > 0 ? resolvedCcList : undefined;
     const resolvedReplyTo = replyTo || (isLegalCcEvent ? LEGAL_CC_REPLY_EMAIL : undefined);
 
-    console.log(`[EmailService] Dispatching stage update email to "${clientEmail}" for Deal ${dealCode} (Event: ${event}, Attachments: ${attachments.length})...`);
+    console.log(`[EmailService] Dispatching stage update email to "${clientEmail}" (CC: ${resolvedCc ? resolvedCc.join(', ') : 'none'}) for Deal ${dealCode} (Event: ${event}, Attachments: ${attachments.length})...`);
 
     try {
       await sendEmail({

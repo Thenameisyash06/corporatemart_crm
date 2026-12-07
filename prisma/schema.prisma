@@ -145,6 +145,7 @@ model Deal {
   pendingAmount  Decimal  @default(0.00) @db.Decimal(12, 2)
   paymentType   PaymentType @default(FULL_PAYMENT)
   receivingAccount String?  // Corporatemart private limited | Corporatemart Services | Tendermart private limited
+  disbursementPercentage Decimal? @db.Decimal(6, 2)
 
   // Stage 03 Gate Control
   isBdmEntryComplete Boolean @default(false)

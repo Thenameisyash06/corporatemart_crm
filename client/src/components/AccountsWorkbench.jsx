@@ -566,6 +566,7 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
                   receivedAmount={selectedDeal.amountReceived}
                   pendingAmount={pendingAmount}
                   receivingAccount={selectedDeal.receivingAccount}
+                  disbursementPercentage={selectedDeal.disbursementPercentage}
                 />
 
                 {/* All Tranches Ledger */}

@@ -975,6 +975,7 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
                     receivedAmount={selectedDeal.amountReceived}
                     pendingAmount={selectedDeal.pendingAmount}
                     receivingAccount={selectedDeal.receivingAccount}
+                    disbursementPercentage={selectedDeal.disbursementPercentage}
                   />
                 </div>
 
@@ -1347,20 +1348,22 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
                         type="file"
                         id="legal-agreement-file-input"
                         accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*"
-                        disabled={uploadingAgreement}
+                        disabled={uploadingAgreement || actionLoading}
                         onChange={(e) => {
                           const file = e.target.files?.[0];
                           e.target.value = '';
-                          if (file) handleUploadAgreement(file);
+                          if (file) setAgreementFile(file);
                         }}
                         className="hidden"
                       />
                       <label
                         htmlFor="legal-agreement-file-input"
                         className={`border-2 border-dashed rounded-xl p-5 flex flex-col items-center justify-center cursor-pointer transition text-center ${
-                          uploadingAgreement
+                          uploadingAgreement || actionLoading
                             ? 'border-brand-500 bg-brand-50/40 text-brand-900 cursor-wait'
-                            : 'border-slate-300 hover:border-slate-400 bg-slate-50/50 text-slate-600 hover:bg-slate-50'
+                            : agreementFile
+                              ? 'border-emerald-400 bg-emerald-50/40 text-emerald-900 hover:bg-emerald-50/60'
+                              : 'border-slate-300 hover:border-slate-400 bg-slate-50/50 text-slate-600 hover:bg-slate-50'
                         }`}
                       >
                         {uploadingAgreement ? (
@@ -1369,6 +1372,16 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
                             <div className="text-xs font-bold text-brand-900">Uploading Legal Agreement to Storage Vault...</div>
                             <div className="text-[11px] text-brand-600">Please wait while document is saved to deal record</div>
                           </div>
+                        ) : agreementFile ? (
+                          <div className="space-y-1.5 py-1">
+                            <FileCheck2 className="w-8 h-8 text-emerald-600 mx-auto" />
+                            <div className="text-xs font-bold text-slate-900 truncate max-w-xs mx-auto">
+                              {agreementFile.name}
+                            </div>
+                            <div className="text-[11px] text-emerald-700 font-medium">
+                              {(agreementFile.size / 1024).toFixed(0)} KB • Ready to upload on forward (click to change)
+                            </div>
+                          </div>
                         ) : (
                           <div className="space-y-1.5 py-1">
                             <UploadCloud className="w-8 h-8 text-slate-400 mx-auto" />
@@ -1376,7 +1389,7 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
                               Click to select or drag & drop client agreement
                             </div>
                             <div className="text-[11px] text-slate-400">
-                              Accepted: PDF, DOCX, DOC, Images (Max 50MB) • Uploads automatically upon selection
+                              Accepted: PDF, DOCX, DOC, Images (Max 50MB) • Saved when forwarded to Operations
                             </div>
                           </div>
                         )}
@@ -1385,8 +1398,32 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
 
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 border-t border-slate-100">
                       <span className="text-[11px] text-slate-400">
-                        Agreement will be saved to storage vault and automatically emailed to {selectedDeal.client?.email || 'the client'} upon compliance approval.
+                        {agreementFile && !isDealForwarded
+                          ? `Selected file will be uploaded to storage and saved to DB when you click "Clear Compliance & Forward to Operations".`
+                          : `Agreement will be saved to storage vault and automatically emailed to ${selectedDeal.client?.email || 'the client'} upon compliance approval.`}
                       </span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {agreementFile && (
+                          <button
+                            type="button"
+                            onClick={() => setAgreementFile(null)}
+                            disabled={uploadingAgreement || actionLoading}
+                            className="px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                          >
+                            Remove
+                          </button>
+                        )}
+                        {agreementFile && isDealForwarded && (
+                          <button
+                            type="button"
+                            onClick={() => handleUploadAgreement(agreementFile)}
+                            disabled={uploadingAgreement}
+                            className="px-3 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                          >
+                            {uploadingAgreement ? 'Saving...' : 'Save Agreement'}
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
                 )}
@@ -1504,7 +1541,7 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
                       </span>
                       <span className="text-slate-300">•</span>
                       <span className="flex items-center gap-1 font-medium text-slate-600">
-                        {legalAgreementDoc || selectedDeal.legalAgreementUrl ? (
+                        {legalAgreementDoc || selectedDeal.legalAgreementUrl || agreementFile ? (
                           <span className="text-emerald-700 font-semibold flex items-center gap-0.5">
                             <Check className="w-3 h-3" /> Agreement Attached
                           </span>

@@ -1927,6 +1927,11 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                           <span className={`text-[10px] font-semibold px-2 py-0.5 rounded border ${activeTask.sectorBadge}`}>
                             {activeTask.sectorName}
                           </span>
+                          {activeDeal.disbursementPercentage !== null && activeDeal.disbursementPercentage !== undefined && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded border bg-indigo-50 text-indigo-800 border-indigo-200">
+                              Disbursement: {Number(activeDeal.disbursementPercentage)}%
+                            </span>
+                          )}
                         </div>
                         <p className="text-xs text-slate-600 mt-1">
                           Client: <strong className="text-slate-800">{activeDeal.client?.clientName}</strong> ({activeDeal.client?.phone}) • Email: <span className="font-mono">{activeDeal.client?.email || 'N/A'}</span>
