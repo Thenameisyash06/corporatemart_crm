@@ -986,7 +986,7 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
       const assigned = allServices.filter(
         (s) => s.assignedOpsUserId === member.id || (member.email && s.assignedOpsUser?.email === member.email)
       );
-      const inProgress = assigned.filter((s) => ['IN_PROGRESS', 'GOVT_SUBMITTED', 'QUERY_RAISED', 'APPROVED'].includes(s.status));
+      const inProgress = assigned.filter((s) => ['IN_PROGRESS', 'DRAFT_SHARED', 'GOVT_SUBMITTED', 'QUERY_RAISED', 'APPROVED'].includes(s.status));
       const completed = assigned.filter((s) => s.status === 'COMPLETED');
       const overdue = assigned.filter((s) => s.isOverdue);
       const completionRate = assigned.length > 0 ? Math.round((completed.length / assigned.length) * 100) : 0;
@@ -1342,11 +1342,23 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
         });
       }
 
-      // 2. Mark service as officially COMPLETED in the backend
-      await api.patch(`/deals/${dealId}/services/${serviceId}`, {
-        status: 'COMPLETED',
-        completedAt: new Date().toISOString(),
-      });
+      const isKinjalPandya =
+        (currentUser?.email || '').toLowerCase().trim() === 'kinjal.pandya@corporatemart.com' ||
+        (currentUser?.fullName || '').toLowerCase().includes('kinjal');
+
+      // 2. Mark service as officially COMPLETED (or return to Operation Manager if Kinjal Pandya)
+      if (isKinjalPandya) {
+        await api.patch(`/deals/${dealId}/services/${serviceId}`, {
+          status: 'PENDING',
+          assignedOpsUserId: null,
+          notes: 'pitch deck is sent to client, ready for application',
+        });
+      } else {
+        await api.patch(`/deals/${dealId}/services/${serviceId}`, {
+          status: 'COMPLETED',
+          completedAt: new Date().toISOString(),
+        });
+      }
 
       // Clear staged milestone
       setMilestoneStatusMap((prev) => {
@@ -1386,41 +1398,54 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
 
       // 4. Automatically mark deal stage as Completed (Stage 07) and Delivered (Stage 08) when all services are completed
       let dealAutoDelivered = false;
-      try {
-        const remainingIncomplete = (targetDeal?.services || []).filter(
-          (s) => s.id !== serviceId && s.status !== 'COMPLETED'
-        );
-        if (remainingIncomplete.length === 0) {
-          if (!targetDeal?.stage || targetDeal.stage === 'STAGE_06_OPERATIONS_PROCESSING') {
-            await api.post(`/deals/${dealId}/service-complete`, {
-              outcomeNotes: 'All filings completed and deliverables submitted.',
-              skipEmail: true,
-            });
+      if (!isKinjalPandya) {
+        try {
+          const remainingIncomplete = (targetDeal?.services || []).filter(
+            (s) => s.id !== serviceId && s.status !== 'COMPLETED'
+          );
+          if (remainingIncomplete.length === 0) {
+            if (!targetDeal?.stage || targetDeal.stage === 'STAGE_06_OPERATIONS_PROCESSING') {
+              await api.post(`/deals/${dealId}/service-complete`, {
+                outcomeNotes: 'All filings completed and deliverables submitted.',
+                skipEmail: true,
+              });
+            }
+            if (Number(targetDeal?.pendingAmount || 0) <= 0) {
+              await api.post(`/deals/${dealId}/final-delivery`, {
+                deliveryProof: 'Deliverables automatically dispatched via email upon milestone completion.',
+                skipEmail: true,
+              });
+              dealAutoDelivered = true;
+            }
           }
-          if (Number(targetDeal?.pendingAmount || 0) <= 0) {
-            await api.post(`/deals/${dealId}/final-delivery`, {
-              deliveryProof: 'Deliverables automatically dispatched via email upon milestone completion.',
-              skipEmail: true,
-            });
-            dealAutoDelivered = true;
-          }
+        } catch (stageErr) {
+          console.warn('Auto stage transition notice:', stageErr.response?.data?.error || stageErr.message);
         }
-      } catch (stageErr) {
-        console.warn('Auto stage transition notice:', stageErr.response?.data?.error || stageErr.message);
       }
 
-      toast.success(
-        dealAutoDelivered
-          ? `Deliverable(s) submitted, delivered to client, and deal marked Completed & Delivered!`
-          : `Successfully submitted ${filesToUpload.length} deliverable certificate(s) and completed service!`,
-        dealAutoDelivered ? 'Completed & Delivered' : 'Service Completed'
-      );
-      setFeedback({
-        type: 'success',
-        message: dealAutoDelivered
-          ? `Uploaded ${filesToUpload.length} deliverable certificate(s), emailed client, and marked deal as Completed & Delivered!`
-          : `Successfully uploaded ${filesToUpload.length} deliverable certificate(s) and marked service as COMPLETED!`,
-      });
+      if (isKinjalPandya) {
+        toast.success(
+          'Deliverable sent and application returned to Operation Manager: "pitch deck is sent to client, ready for application"',
+          'Sent to Operation Manager'
+        );
+        setFeedback({
+          type: 'success',
+          message: 'Deliverable submitted & returned to Operation Manager with note: "pitch deck is sent to client, ready for application".',
+        });
+      } else {
+        toast.success(
+          dealAutoDelivered
+            ? `Deliverable(s) submitted, delivered to client, and deal marked Completed & Delivered!`
+            : `Successfully submitted ${filesToUpload.length} deliverable certificate(s) and completed service!`,
+          dealAutoDelivered ? 'Completed & Delivered' : 'Service Completed'
+        );
+        setFeedback({
+          type: 'success',
+          message: dealAutoDelivered
+            ? `Uploaded ${filesToUpload.length} deliverable certificate(s), emailed client, and marked deal as Completed & Delivered!`
+            : `Successfully uploaded ${filesToUpload.length} deliverable certificate(s) and marked service as COMPLETED!`,
+        });
+      }
 
       // Reset to 1 default empty deliverable slot
       setDeliverableSlots([{ id: Date.now(), file: null, title: '' }]);
@@ -1699,7 +1724,7 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                 In Progress / Submitted
               </span>
               <div className="text-xl font-extrabold text-blue-600 mt-0.5">
-                {myServices.filter((s) => ['IN_PROGRESS', 'GOVT_SUBMITTED', 'QUERY_RAISED', 'APPROVED'].includes(s.status)).length}
+                {myServices.filter((s) => ['IN_PROGRESS', 'DRAFT_SHARED', 'GOVT_SUBMITTED', 'QUERY_RAISED', 'APPROVED'].includes(s.status)).length}
               </div>
               <div className="text-[11px] text-blue-700/80 mt-1">
                 Under active compliance
@@ -1763,11 +1788,10 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                 className="h-9 bg-slate-50 border border-slate-200 rounded-lg px-2.5 text-xs text-slate-700 font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-800 transition-colors"
               >
                 <option value="ACTIVE">Active Tasks (In Workspace)</option>
-                <option value="IN_PROGRESS">In Progress</option>
-                <option value="GOVT_SUBMITTED">Govt / MCA Submitted</option>
-                <option value="QUERY_RAISED">Query Raised</option>
-                <option value="NOT_STARTED">Not Started</option>
-                <option value="COMPLETED">Completed History</option>
+                <option value="PENDING">Pending</option>
+                <option value="IN_PROGRESS">Working on it</option>
+                <option value="DRAFT_SHARED">Draft shared</option>
+                <option value="COMPLETED">Completed</option>
                 <option value="ALL">All Statuses</option>
               </select>
 
@@ -1863,16 +1887,26 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                             <span
                               className={`text-[10px] px-2 py-0.5 rounded-full font-bold border ${svc.status === 'COMPLETED' || svc.status === 'APPROVED'
                                   ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                  : svc.status === 'GOVT_SUBMITTED'
-                                    ? 'bg-blue-50 text-blue-800 border-blue-200'
-                                    : svc.status === 'QUERY_RAISED'
-                                      ? 'bg-rose-50 text-rose-800 border-rose-200'
-                                      : svc.status === 'IN_PROGRESS'
-                                        ? 'bg-amber-50 text-amber-800 border-amber-200'
-                                        : 'bg-slate-100 text-slate-700 border-slate-200'
+                                  : svc.status === 'DRAFT_SHARED'
+                                    ? 'bg-sky-50 text-sky-800 border-sky-200'
+                                    : svc.status === 'GOVT_SUBMITTED'
+                                      ? 'bg-blue-50 text-blue-800 border-blue-200'
+                                      : svc.status === 'QUERY_RAISED'
+                                        ? 'bg-rose-50 text-rose-800 border-rose-200'
+                                        : svc.status === 'IN_PROGRESS'
+                                          ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                          : 'bg-slate-100 text-slate-700 border-slate-200'
                                 }`}
                             >
-                              {svc.status?.replace(/_/g, ' ')}
+                              {svc.status === 'IN_PROGRESS'
+                                ? 'Working on it'
+                                : svc.status === 'DRAFT_SHARED'
+                                  ? 'Draft shared'
+                                  : svc.status === 'COMPLETED'
+                                    ? 'Completed'
+                                    : svc.status === 'PENDING'
+                                      ? 'Pending'
+                                      : svc.status?.replace(/_/g, ' ')}
                             </span>
                           </div>
 
@@ -1962,6 +1996,12 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                             Service Fee: <strong className="text-slate-800">₹{Number(activeTask.serviceFee || 0).toLocaleString('en-IN')}</strong>{' '}
                             {activeTask.govtFee && `• GST: ₹${Number(activeTask.govtFee).toLocaleString('en-IN')}`}
                           </div>
+                          {activeTask.notes && (
+                            <div className="mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-semibold">
+                              <MessageSquare className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                              <span>{activeTask.notes}</span>
+                            </div>
+                          )}
                         </div>
 
                         <div className="flex items-center gap-2">
@@ -2015,7 +2055,9 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                                     ? 'bg-emerald-50 text-emerald-800 border-emerald-300 cursor-not-allowed opacity-90'
                                     : currentMilestone === 'COMPLETED'
                                       ? 'bg-emerald-50 text-emerald-800 border-emerald-300 ring-2 ring-emerald-400'
-                                      : currentMilestone === 'APPROVED'
+                                      : currentMilestone === 'DRAFT_SHARED'
+                                        ? 'bg-sky-50 text-sky-800 border-sky-300'
+                                        : currentMilestone === 'APPROVED'
                                         ? 'bg-teal-50 text-teal-800 border-teal-300'
                                         : currentMilestone === 'GOVT_SUBMITTED'
                                           ? 'bg-blue-50 text-blue-800 border-blue-300'
@@ -2026,16 +2068,14 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                                               : 'bg-white text-slate-700 border-slate-300'
                                   }`}
                               >
-                                <option value="PENDING">PENDING (Not Started)</option>
-                                <option value="IN_PROGRESS">IN_PROGRESS (Drafting)</option>
-                                <option value="GOVT_SUBMITTED">GOVT_SUBMITTED (Filed)</option>
-                                <option value="QUERY_RAISED">QUERY_RAISED (Resubmission)</option>
-                                <option value="APPROVED">APPROVED (Authority Cleared)</option>
+                                <option value="PENDING">Pending</option>
+                                <option value="IN_PROGRESS">Working on it</option>
+                                <option value="DRAFT_SHARED">Draft shared</option>
                                 <option
                                   value="COMPLETED"
-                                  title="Set milestone to COMPLETED to unlock deliverable submission below"
+                                  title="Set milestone to Completed to unlock deliverable submission below"
                                 >
-                                  COMPLETED {isServiceLocked ? '(Locked)' : '(Unlocks Deliverables)'}
+                                  Completed {isServiceLocked ? '(Locked)' : '(Unlocks Deliverables)'}
                                 </option>
                               </select>
                               {!isServiceLocked && !isMilestoneSetToComplete && (
@@ -2477,16 +2517,14 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                                                       : 'bg-slate-50 text-slate-700 border-slate-300'
                                           }`}
                                       >
-                                        <option value="NOT_STARTED">Not Started</option>
-                                        <option value="IN_PROGRESS">In Progress (Drafting)</option>
-                                        <option value="GOVT_SUBMITTED">Govt / MCA Submitted</option>
-                                        <option value="QUERY_RAISED">Query / Resubmission</option>
-                                        <option value="APPROVED">APPROVED (Authority Cleared)</option>
+                                        <option value="PENDING">Pending</option>
+                                        <option value="IN_PROGRESS">Working on it</option>
+                                        <option value="DRAFT_SHARED">Draft shared</option>
                                         <option
                                           value="COMPLETED"
-                                          title="Set milestone to COMPLETED to open deliverable submission"
+                                          title="Set milestone to Completed to open deliverable submission"
                                         >
-                                          COMPLETED {isTableSvcLocked ? '(Locked)' : '(Ready to Complete)'}
+                                          Completed {isTableSvcLocked ? '(Locked)' : '(Ready to Complete)'}
                                         </option>
                                       </select>
                                       {isTableSvcLocked && (
@@ -2920,11 +2958,10 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
               >
                 <option value="ACTIVE">Active Filings (Hide Completed)</option>
                 <option value="ALL">All Statuses (Include Completed)</option>
-                <option value="PENDING">Pending Allocation</option>
-                <option value="IN_PROGRESS">In Progress</option>
-                <option value="GOVT_SUBMITTED">Govt Submitted</option>
-                <option value="QUERY_RAISED">Query Raised</option>
-                <option value="COMPLETED">Completed History</option>
+                <option value="PENDING">Pending</option>
+                <option value="IN_PROGRESS">Working on it</option>
+                <option value="DRAFT_SHARED">Draft shared</option>
+                <option value="COMPLETED">Completed</option>
               </select>
 
               {/* Sector Filter */}
@@ -3070,6 +3107,12 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                                 Fee: ₹{Number(svc.serviceFee || 0).toLocaleString('en-IN')}
                               </span>
                             </div>
+                            {svc.notes && (
+                              <div className="mt-1.5 inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-semibold">
+                                <MessageSquare className="w-3 h-3 text-amber-600 shrink-0" />
+                                <span>{svc.notes}</span>
+                              </div>
+                            )}
                           </td>
 
                           {/* Assigned Specialist */}
@@ -3574,16 +3617,14 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                                             : 'bg-white border-slate-300 text-slate-800 focus:border-slate-800'
                                           }`}
                                       >
-                                        <option value="PENDING">PENDING</option>
-                                        <option value="IN_PROGRESS">IN_PROGRESS (Drafting)</option>
-                                        <option value="GOVT_SUBMITTED">GOVT_SUBMITTED (Filed)</option>
-                                        <option value="QUERY_RAISED">QUERY_RAISED (Resubmit)</option>
-                                        <option value="APPROVED">APPROVED (Authority Cleared)</option>
+                                        <option value="PENDING">Pending</option>
+                                        <option value="IN_PROGRESS">Working on it</option>
+                                        <option value="DRAFT_SHARED">Draft shared</option>
                                         <option
                                           value="COMPLETED"
-                                          title="Set milestone to COMPLETED to open deliverable submission"
+                                          title="Set milestone to Completed to open deliverable submission"
                                         >
-                                          COMPLETED {isModalSvcLocked ? '(Locked)' : '(Ready to Complete)'}
+                                          Completed {isModalSvcLocked ? '(Locked)' : '(Ready to Complete)'}
                                         </option>
                                       </select>
                                     </div>
