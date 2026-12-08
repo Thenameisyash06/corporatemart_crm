@@ -22,6 +22,7 @@ export default function DashboardStats({
   onSelectFilter,
   currentUser,
   onRefreshStats,
+  hideFinancialStrip = false,
 }) {
   if (!stats) return null;
 
@@ -115,7 +116,7 @@ export default function DashboardStats({
       {/* Financial Metrics Strip:
           For BDM -> Target - Achievement - Pending (Taken from BDM specific sales target)
           For other roles -> Total Deal Volume - Amount Collected - Pending Balance */}
-      {isBdm ? (
+      {!hideFinancialStrip && (isBdm ? (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
           {/* 1. Target */}
           <div className="bg-white border border-slate-200/90 p-4.5 rounded-2xl shadow-xs flex items-center justify-between">
@@ -272,7 +273,7 @@ export default function DashboardStats({
             </div>
           </div>
         </div>
-      )}
+      ))}
 
       {/* Stage Queue Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
