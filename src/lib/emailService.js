@@ -29,6 +29,7 @@ function buildStageEmailHtml({
   bdmName,
   bdmPhone,
   bdmEmail,
+  isLegalAgreementSent = false,
 }) {
   const cleanDealCode = (dealCode || 'CM-DEAL').trim();
 
@@ -147,9 +148,21 @@ function buildStageEmailHtml({
               <h2 style="margin: 0 0 14px 0; font-size: 24px; color: #000000; font-weight: 900; line-height: 1.3;">
                 Dear ${clientName || 'Valued Client'},
               </h2>
-              <p style="margin: 0 0 24px 0; font-size: 19px; color: #000000; line-height: 1.6; font-weight: 500;">
-                Here is the verified status update regarding your request for <strong style="color: #000000; font-weight: 900;">${companyName}</strong>:
-              </p>
+              ${
+                isLegalAgreementSent
+                  ? `<p style="margin: 0 0 14px 0; font-size: 19px; color: #000000; line-height: 1.6; font-weight: 500;">
+                       Please find the attached Consultancy Service Agreement for your kind review and reference.
+                     </p>
+                     <p style="margin: 0 0 14px 0; font-size: 19px; color: #000000; line-height: 1.6; font-weight: 500;">
+                       Kindly review the document carefully and let us know if you have any queries or require any clarification.
+                     </p>
+                     <p style="margin: 0 0 24px 0; font-size: 19px; color: #000000; line-height: 1.6; font-weight: 500;">
+                       We request you to sign and affix your company stamp on each page of the agreement and share the duly signed copy with us at your earliest convenience so that we may proceed with the next steps without any delay.
+                     </p>`
+                  : `<p style="margin: 0 0 24px 0; font-size: 19px; color: #000000; line-height: 1.6; font-weight: 500;">
+                       Here is the verified status update regarding your request for <strong style="color: #000000; font-weight: 900;">${companyName}</strong>:
+                     </p>`
+              }
 
               <!-- Step Status Announcement Box (High Visibility Clean Black & White Bordered Box) -->
               <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom: 26px; background-color: #fafafa; border: 3px solid #000000; border-radius: 6px; padding: 20px;">
@@ -645,6 +658,7 @@ async function notifyCustomerStageChange({
       bdmName,
       bdmPhone,
       bdmEmail,
+      isLegalAgreementSent: isLegalEvent && attachments.length > 0,
     });
 
     const isLegalCcEvent = LEGAL_EMAIL_EVENTS.has(event) || Boolean(attachAgreement);
