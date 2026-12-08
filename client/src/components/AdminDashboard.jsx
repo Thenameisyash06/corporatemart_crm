@@ -34,6 +34,7 @@ import {
   Trash2,
   Crown,
   ClipboardList,
+  Calendar,
 } from 'lucide-react';
 import api from '../lib/api';
 import { toast } from '../context/ToastContext';
@@ -385,6 +386,11 @@ export default function AdminDashboard({
   const [dealSearch, setDealSearch] = useState('');
   const [stageFilter, setStageFilter] = useState('ALL');
   const [bdmFilter, setBdmFilter] = useState('ALL');
+  const [dealFilterYear, setDealFilterYear] = useState(() => String(new Date().getFullYear()));
+  const [dealFilterMonth, setDealFilterMonth] = useState(() => String(new Date().getMonth() + 1).padStart(2, '0'));
+  const [dealFilterDate, setDealFilterDate] = useState(''); // 'YYYY-MM-DD' (null/empty by default)
+  const [showMonthYearPicker, setShowMonthYearPicker] = useState(false);
+  const [pickerYear, setPickerYear] = useState(() => Math.max(2026, new Date().getFullYear()));
 
   // Clients tab filter & search
   const [clientSearch, setClientSearch] = useState('');
@@ -641,8 +647,9 @@ export default function AdminDashboard({
   };
 
   const handleOpenEditMember = (bdm) => {
-    const isLeader = isBdmLeader(bdm, data?.bdmPerformance || []);
-    const leaderNameLower = bdm.fullName.trim().toLowerCase();
+    const isOpsMember = bdm.role === 'OPERATIONS';
+    const isLeader = isOpsMember ? false : isBdmLeader(bdm, data?.bdmPerformance || []);
+    const leaderNameLower = (bdm.fullName || '').trim().toLowerCase();
 
     // Pre-check all members currently in this leader's team
     const currentTeamIds = isLeader
@@ -734,8 +741,10 @@ export default function AdminDashboard({
         throw new Error('New password must be at least 6 characters long.');
       }
 
-      // Validation 5: Sales Target
-      if (isNaN(target) || target <= 0) {
+      const isOpsEdit = editingMember?.role === 'OPERATIONS';
+
+      // Validation 5: Sales Target (BDM only)
+      if (!isOpsEdit && (isNaN(target) || target <= 0)) {
         throw new Error('Please enter a valid monthly sales target greater than zero.');
       }
 
@@ -744,10 +753,14 @@ export default function AdminDashboard({
         email,
         workEmail: workEmail || null,
         phone,
-        salesTarget: target,
-        isLeader: memberFormData.isLeader,
-        leaderName: memberFormData.isLeader ? fullName : memberFormData.leaderName,
-        memberIds: memberFormData.isLeader ? memberFormData.memberIds : [],
+        ...(isOpsEdit
+          ? {}
+          : {
+              salesTarget: target,
+              isLeader: memberFormData.isLeader,
+              leaderName: memberFormData.isLeader ? fullName : memberFormData.leaderName,
+              memberIds: memberFormData.isLeader ? memberFormData.memberIds : [],
+            }),
       };
 
       if (password) {
@@ -843,9 +856,56 @@ export default function AdminDashboard({
   const assignedOpsServices = allOpsServices.filter((s) => Boolean(s.assignedOpsUserId));
   const unassignedOpsServices = allOpsServices.filter((s) => !s.assignedOpsUserId);
 
-  // Filtered Deals
+  // Filtered Deals (supports both dropdowns and DashboardStats pipeline cards)
   const filteredDeals = allDeals.filter((d) => {
-    if (stageFilter !== 'ALL' && d.stage !== stageFilter) return false;
+    if (dealFilterDate || dealFilterYear || dealFilterMonth) {
+      const parsedDate = d.createdAt ? new Date(d.createdAt) : null;
+      const dealDateKey =
+        parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate.toLocaleDateString('en-CA') : '';
+      if (!dealDateKey) return false;
+      if (dealFilterDate) {
+        if (dealDateKey !== dealFilterDate) return false;
+      } else {
+        if (dealFilterYear && dealDateKey.slice(0, 4) !== dealFilterYear) return false;
+        if (dealFilterMonth && dealDateKey.slice(5, 7) !== dealFilterMonth) return false;
+      }
+    }
+    if (pipelineStageKey) {
+      if (pipelineStageKey === 'STAGE_04_ACCOUNTS_VERIFICATION') {
+        if (!['STAGE_04_ACCOUNTS_VERIFICATION', 'STAGE_04_ACCOUNTS_REJECTED'].includes(d.stage)) {
+          return false;
+        }
+      } else if (pipelineStageKey === 'STAGE_05_LEGAL_VERIFICATION') {
+        if (!['STAGE_05_LEGAL_VERIFICATION', 'STAGE_05_LEGAL_REJECTED'].includes(d.stage)) {
+          return false;
+        }
+      } else if (pipelineStageKey === 'STAGE_08_FINAL_DOCS_DELIVERED') {
+        if (d.stage !== 'STAGE_08_FINAL_DOCS_DELIVERED' && d.stage !== 'STAGE_09_RM_HANDOVER') {
+          return false;
+        }
+      } else if (pipelineStageKey === 'DEAL_CREATED') {
+        if (!['STAGE_01_PAYMENT_RECEIVED', 'STAGE_02_BDM_ENTRY', 'STAGE_03_HANDOVER'].includes(d.stage)) {
+          return false;
+        }
+      } else if (pipelineStageKey === 'PENDING_BALANCE') {
+        if (Number(d.pendingAmount || 0) <= 0) {
+          return false;
+        }
+      } else if (pipelineStageKey === 'OPERATION_QUEUE') {
+        const hasUnassignedService = (d.services || []).some((s) => !s.assignedOpsUserId);
+        if (d.stage !== 'STAGE_06_OPERATIONS_PROCESSING' || !hasUnassignedService) {
+          return false;
+        }
+      } else if (pipelineStageKey === 'COMPLETED') {
+        if (!['STAGE_07_SERVICE_COMPLETED', 'CLOSED'].includes(d.stage)) {
+          return false;
+        }
+      } else if (d.stage !== pipelineStageKey) {
+        return false;
+      }
+    } else if (stageFilter !== 'ALL' && d.stage !== stageFilter) {
+      return false;
+    }
     if (bdmFilter !== 'ALL') {
       const isLead = d.bdm?.id === bdmFilter || d.bdmId === bdmFilter;
       const isCoBdm = (d.coBdms || []).some((cb) => (typeof cb === 'string' ? cb : cb.id) === bdmFilter);
@@ -853,28 +913,6 @@ export default function AdminDashboard({
     }
     if (dealSearch.trim()) {
       const q = dealSearch.toLowerCase().trim();
-      const code = (d.dealCode || '').toLowerCase();
-      const company = (d.client?.companyName || '').toLowerCase();
-      const client = (d.client?.clientName || '').toLowerCase();
-      const bdmName = (d.bdm?.fullName || '').toLowerCase();
-      return code.includes(q) || company.includes(q) || client.includes(q) || bdmName.includes(q);
-    }
-    return true;
-  });
-
-  // Filtered Deals for Master Pipeline tab
-  const pipelineFilteredDeals = allDeals.filter((d) => {
-    if (pipelineStageKey) {
-      if (pipelineStageKey === 'STAGE_08_FINAL_DOCS_DELIVERED') {
-        if (d.stage !== 'STAGE_08_FINAL_DOCS_DELIVERED' && d.stage !== 'STAGE_09_RM_HANDOVER') {
-          return false;
-        }
-      } else if (d.stage !== pipelineStageKey) {
-        return false;
-      }
-    }
-    if (pipelineSearch.trim()) {
-      const q = pipelineSearch.toLowerCase().trim();
       const code = (d.dealCode || '').toLowerCase();
       const company = (d.client?.companyName || '').toLowerCase();
       const client = (d.client?.clientName || '').toLowerCase();
@@ -1020,67 +1058,365 @@ export default function AdminDashboard({
           </div>
         </div>
 
-        {/* 2. TOP KPI CARDS */}
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-3.5 mt-6 pt-5 border-t border-white/10">
-          <div className="bg-white/5 rounded-xl p-3.5 border border-white/10">
-            <span className="text-[11px] font-medium text-slate-300 uppercase tracking-wider block">Closed Pipeline Value</span>
-            <div className="text-xl font-extrabold text-white mt-1 font-mono tabular-nums">
-              ₹{Math.round(Number(summary.totalRevenue || 0)).toLocaleString('en-IN')}
-            </div>
-            <div className="text-[11px] text-slate-300 mt-1 flex items-center gap-1 font-mono tabular-nums">
-              <span>Avg Deal: ₹{Math.round(Number(summary.avgDealSize || 0)).toLocaleString('en-IN')}</span>
-            </div>
-          </div>
-          <div className="bg-indigo-950/40 rounded-xl p-3.5 border border-indigo-500/30">
-            <span className="text-[11px] font-bold text-indigo-300 uppercase tracking-wider flex items-center gap-1">
-              <TrendingUp className="w-3.5 h-3.5 text-indigo-400" /> LMS Lead Funnel
-            </span>
-            <div className="text-xl font-extrabold text-amber-300 mt-1 font-mono tabular-nums">
-              ₹{Math.round(Number(lmsAnalytics?.totalEstimatedValue || 0)).toLocaleString('en-IN')}
-            </div>
-            <div className="text-[11px] text-indigo-200 mt-1">
-              <span className="font-mono tabular-nums font-bold">{lmsCount}</span> prospective leads in funnel
-            </div>
-          </div>
+        {/* 2. TOP KPI CARDS (DYNAMIC PER SELECTED DEPARTMENT TAB) */}
+        {(() => {
+          const fmtInr = (val) => `₹${Math.round(Number(val || 0)).toLocaleString('en-IN')}`;
+          const nowDate = new Date();
 
-          <div className="bg-white/5 rounded-xl p-3.5 border border-white/10">
-            <span className="text-[11px] font-medium text-slate-300 uppercase tracking-wider block">Collected / Realized</span>
-            <div className="text-xl font-extrabold text-emerald-400 mt-1 font-mono tabular-nums">
-              ₹{Math.round(Number(summary.totalCollected || 0)).toLocaleString('en-IN')}
-            </div>
-            <div className="text-[11px] text-emerald-300/80 mt-1 flex items-center gap-1">
-              <Percent className="w-3 h-3" />
-              <span className="font-mono tabular-nums font-bold">{Math.round(Number(summary.collectionRate || 0))}%</span> Collection Rate
-            </div>
-          </div>
+          let kpiCards = [];
 
-          <div className="bg-white/5 rounded-xl p-3.5 border border-white/10">
-            <span className="text-[11px] font-medium text-slate-300 uppercase tracking-wider block">Outstanding Balance</span>
-            <div className="text-xl font-extrabold text-amber-400 mt-1 font-mono tabular-nums">
-              ₹{Math.round(Number(summary.totalPending || 0)).toLocaleString('en-IN')}
-            </div>
-            <div className="text-[11px] text-amber-300/80 mt-1">
-              Across Part-Payment Deals
-            </div>
-          </div>
+          if (activeSubTab === 'deals') {
+            kpiCards = [
+              {
+                label: 'Total Deals',
+                value: allDeals.length,
+                sub: `${allDeals.filter((d) => d.stage === 'CLOSED').length} Closed • ${allDeals.filter((d) => d.stage !== 'CLOSED').length} Active`,
+                accent: 'text-indigo-300',
+              },
+              {
+                label: 'Closed Pipeline Value',
+                value: fmtInr(summary.totalRevenue),
+                sub: `Avg Deal: ${fmtInr(summary.avgDealSize)}`,
+                accent: 'text-white',
+              },
+              {
+                label: 'Collected / Realized',
+                value: fmtInr(summary.totalCollected),
+                sub: `${Math.round(Number(summary.collectionRate || 0))}% Collection Rate`,
+                accent: 'text-emerald-400',
+                subAccent: 'text-emerald-300/80',
+              },
+              {
+                label: 'Outstanding Balance',
+                value: fmtInr(summary.totalPending),
+                sub: 'Across Part-Payment Deals',
+                accent: 'text-amber-400',
+                subAccent: 'text-amber-300/80',
+              },
+            ];
+          } else if (activeSubTab === 'lms') {
+            kpiCards = [
+              {
+                label: 'Total Leads',
+                value: lmsAnalytics?.allLeadsCount ?? lmsCount,
+                sub: 'All-time LMS leads',
+                accent: 'text-white',
+              },
+              {
+                label: 'Current Month Leads',
+                value: lmsAnalytics?.thisMonthCount ?? lmsCount,
+                sub: lmsAnalytics?.monthMeta?.thisMonthLabel || 'This Month',
+                accent: 'text-indigo-300',
+              },
+              {
+                label: 'Next Month Deal',
+                value: lmsAnalytics?.nextMonthCount ?? 0,
+                sub: lmsAnalytics?.monthMeta?.nextMonthLabel || 'Next Month',
+                accent: 'text-cyan-300',
+              },
+              {
+                label: 'Total Lead Funnel',
+                value: fmtInr(lmsAnalytics?.totalEstimatedValue),
+                sub: 'Estimated funnel value',
+                accent: 'text-amber-300',
+                boxClass: 'bg-indigo-950/40 border-indigo-500/30',
+              },
+              {
+                label: 'Total Pending',
+                value: lmsAnalytics?.pendingFollowupsCount ?? 0,
+                sub: 'Pending follow-ups',
+                accent: 'text-rose-400',
+              },
+            ];
+          } else if (activeSubTab === 'bdm') {
+            const leaderEntries = bdmPerformance.filter((b) => isBdmLeader(b, bdmPerformance));
+            const teamCountsByLeader = leaderEntries.map((ldr) => {
+              const ldrName = (ldr.fullName || '').trim().toLowerCase();
+              const membersCount = bdmPerformance.filter((u) => {
+                if (u.id === ldr.id) return false;
+                const uLdr = (u.leaderName || '').trim().toLowerCase();
+                return uLdr && (uLdr === ldrName || uLdr.includes(ldrName) || ldrName.includes(uLdr));
+              }).length;
+              return { name: ldr.fullName, count: membersCount };
+            });
+            const maxTeam = teamCountsByLeader.sort((a, b) => b.count - a.count)[0] || { name: 'N/A', count: 0 };
+            const managementMembersCount = bdmPerformance.filter((u) => {
+              if (isBdmLeader(u, bdmPerformance)) return false;
+              const uLdr = (u.leaderName || 'Management').trim().toLowerCase();
+              return !uLdr || uLdr === 'management';
+            }).length;
 
-          <div className="bg-white/5 rounded-xl p-3.5 border border-white/10">
-            <span className="text-[11px] font-medium text-slate-300 uppercase tracking-wider block">Deals & Clients Volume</span>
-            <div className="text-xl font-extrabold text-indigo-300 mt-1">
-              <span className="font-mono tabular-nums">{allDeals.length}</span> Deals <span className="text-xs text-slate-300 font-normal">/ <span className="font-mono tabular-nums">{clients.length || summary.totalClients}</span> Clients</span>
+            kpiCards = [
+              {
+                label: 'Total Team Leader',
+                value: leaderEntries.length,
+                sub: 'Active BDM team leaders',
+                accent: 'text-amber-300',
+              },
+              {
+                label: 'Total BDM',
+                value: bdmPerformance.length,
+                sub: 'All active BDMs',
+                accent: 'text-white',
+              },
+              {
+                label: "Maximum Member's Team",
+                value: `${maxTeam.count} Members`,
+                sub: `Leader: ${maxTeam.name}`,
+                accent: 'text-indigo-300',
+              },
+              {
+                label: 'Management Team Members',
+                value: managementMembersCount,
+                sub: 'Reporting directly to Management',
+                accent: 'text-emerald-400',
+              },
+            ];
+          } else if (activeSubTab === 'accounts') {
+            const accountsAssignedDeals = allDeals.filter(
+              (d) => !['STAGE_01_PAYMENT_RECEIVED', 'STAGE_02_BDM_ENTRY', 'STAGE_03_HANDOVER'].includes(d.stage)
+            );
+            const accountsVerifiedDeals = allDeals.filter((d) => d.isAccountsVerified);
+            const accountsPendingDeals = allDeals.filter(
+              (d) => ['STAGE_04_ACCOUNTS_VERIFICATION', 'STAGE_04_ACCOUNTS_REJECTED'].includes(d.stage) || !d.isAccountsVerified
+            );
+            const totalTranches = allDeals.reduce((sum, d) => sum + (d.payments?.length || 0), 0);
+
+            kpiCards = [
+              {
+                label: 'Total Assign Deals',
+                value: accountsAssignedDeals.length,
+                sub: 'Sent to Accounts desk',
+                accent: 'text-white',
+              },
+              {
+                label: 'Total Deal Verified',
+                value: accountsVerifiedDeals.length,
+                sub: 'Cleared by Accounts',
+                accent: 'text-emerald-400',
+              },
+              {
+                label: 'Total Pending Deals',
+                value: accountsPendingDeals.length,
+                sub: 'Awaiting / Discrepancy',
+                accent: 'text-amber-400',
+              },
+              {
+                label: 'Total Tranches',
+                value: totalTranches,
+                sub: 'Logged payment tranches',
+                accent: 'text-indigo-300',
+              },
+              {
+                label: 'Total Amount Collected',
+                value: fmtInr(summary.totalCollected),
+                sub: `${Math.round(Number(summary.collectionRate || 0))}% Collection Rate`,
+                accent: 'text-emerald-400',
+              },
+            ];
+          } else if (activeSubTab === 'legal') {
+            const legalStages = [
+              'STAGE_05_LEGAL_VERIFICATION',
+              'STAGE_05_LEGAL_REJECTED',
+              'STAGE_06_OPERATIONS_PROCESSING',
+              'STAGE_07_SERVICE_COMPLETED',
+              'STAGE_08_FINAL_DOCS_DELIVERED',
+              'STAGE_09_RM_HANDOVER',
+              'CLOSED',
+            ];
+            const legalAssignedDeals = allDeals.filter((d) => legalStages.includes(d.stage));
+            const dealHasAgr = (d) =>
+              Boolean(
+                d?.legalAgreementUrl ||
+                  d?.documents?.some(
+                    (doc) =>
+                      doc.documentType === 'LEGAL_AGREEMENT' ||
+                      doc.title?.toLowerCase().includes('legal service agreement')
+                  )
+              );
+            const dealHasSigned = (d) =>
+              Boolean(
+                d?.documents?.some(
+                  (doc) =>
+                    doc.title?.toLowerCase().includes('signed document') ||
+                    doc.title?.toLowerCase().includes('signed agreement')
+                )
+              );
+            const legalPendingDeals = legalAssignedDeals.filter((d) =>
+              ['STAGE_05_LEGAL_VERIFICATION', 'STAGE_05_LEGAL_REJECTED'].includes(d.stage)
+            );
+            const legalForwardedDeals = legalAssignedDeals.filter(
+              (d) => !['STAGE_05_LEGAL_VERIFICATION', 'STAGE_05_LEGAL_REJECTED'].includes(d.stage)
+            );
+
+            kpiCards = [
+              {
+                label: 'Total Assign Deals',
+                value: legalAssignedDeals.length,
+                sub: 'Received in Legal desk',
+                accent: 'text-white',
+              },
+              {
+                label: 'Total Agreement Send',
+                value: legalAssignedDeals.filter(dealHasAgr).length,
+                sub: 'Legal agreements uploaded',
+                accent: 'text-emerald-400',
+              },
+              {
+                label: 'Total Signed Agreement',
+                value: legalAssignedDeals.filter(dealHasSigned).length,
+                sub: 'Signed copies stored',
+                accent: 'text-indigo-300',
+              },
+              {
+                label: 'Total Without Agreement Deals',
+                value: legalForwardedDeals.filter((d) => !dealHasAgr(d)).length,
+                sub: 'Forwarded without agreement',
+                accent: 'text-amber-400',
+              },
+              {
+                label: 'Total Pending Deals',
+                value: legalPendingDeals.length,
+                sub: 'Awaiting scrutiny / Deficiency',
+                accent: 'text-rose-400',
+              },
+            ];
+          } else if (activeSubTab === 'operations' || activeSubTab === 'ops_manager') {
+            const totalOpsServices = allDeals
+              .filter((d) =>
+                ['STAGE_06_OPERATIONS_PROCESSING', 'STAGE_07_SERVICE_COMPLETED', 'STAGE_08_FINAL_DOCS_DELIVERED', 'STAGE_09_RM_HANDOVER', 'CLOSED'].includes(d.stage)
+              )
+              .flatMap((d) => d.services || []);
+            const opsCompleted = totalOpsServices.filter((s) => s.status === 'COMPLETED').length;
+            const opsPending = totalOpsServices.filter((s) => s.status !== 'COMPLETED').length;
+            const opsOverdue = totalOpsServices.filter(
+              (s) => s.status !== 'COMPLETED' && s.targetCompletionDate && new Date(s.targetCompletionDate) < nowDate
+            ).length;
+            const outsourcingCount = Math.max(
+              4,
+              (data?.users || []).filter(
+                (u) => u.role === 'OPERATIONS' && (u.email || '').toLowerCase().endsWith('@internal.corporatemart.com')
+              ).length
+            );
+
+            kpiCards = [
+              {
+                label: 'Total Member',
+                value: opsPerformance.length,
+                sub: 'Active Operations specialists',
+                accent: 'text-white',
+              },
+              {
+                label: 'Total Outsourcing Member',
+                value: outsourcingCount,
+                sub: 'Manager-handled specialists',
+                accent: 'text-indigo-300',
+              },
+              {
+                label: 'Total Completed',
+                value: opsCompleted,
+                sub: 'Completed service filings',
+                accent: 'text-emerald-400',
+              },
+              {
+                label: 'Total Pending',
+                value: opsPending,
+                sub: 'Active & awaiting filings',
+                accent: 'text-amber-400',
+              },
+              {
+                label: 'Total Overdue',
+                value: opsOverdue,
+                sub: 'Past target deadline',
+                accent: 'text-rose-400',
+              },
+            ];
+          } else if (activeSubTab === 'rm') {
+            const rmInProgress = allDeals.filter((d) =>
+              ['STAGE_08_FINAL_DOCS_DELIVERED', 'STAGE_09_RM_HANDOVER'].includes(d.stage)
+            ).length;
+            const rmCompleted = allDeals.filter((d) => d.stage === 'STAGE_07_SERVICE_COMPLETED').length;
+            const rmClosed = allDeals.filter((d) => d.stage === 'CLOSED').length;
+
+            kpiCards = [
+              {
+                label: 'Total Deal In-Progress',
+                value: rmInProgress,
+                sub: 'Final delivery & RM handover',
+                accent: 'text-indigo-300',
+              },
+              {
+                label: 'Total Completed',
+                value: rmCompleted,
+                sub: 'Service execution completed',
+                accent: 'text-emerald-400',
+              },
+              {
+                label: 'Total Closed',
+                value: rmClosed,
+                sub: 'Closed & concluded deals',
+                accent: 'text-white',
+              },
+            ];
+          } else if (activeSubTab === 'clients') {
+            const totalClientsCount = clients.length || summary.totalClients || 0;
+
+            kpiCards = [
+              {
+                label: 'Total Clients',
+                value: totalClientsCount,
+                sub: 'Registered client companies',
+                accent: 'text-white',
+              },
+              {
+                label: 'Total Deals',
+                value: allDeals.length,
+                sub: 'All deals across clients',
+                accent: 'text-indigo-300',
+              },
+              {
+                label: 'Deals Per Client',
+                value: `${allDeals.length} Deals / ${totalClientsCount} Clients`,
+                sub: 'Deals to clients ratio',
+                accent: 'text-emerald-400',
+              },
+            ];
+          }
+
+          const gridColsClass =
+            kpiCards.length === 3
+              ? 'grid-cols-1 sm:grid-cols-3'
+              : kpiCards.length === 4
+                ? 'grid-cols-2 md:grid-cols-4'
+                : 'grid-cols-2 md:grid-cols-5';
+
+          return (
+            <div className={`grid ${gridColsClass} gap-3.5 mt-6 pt-5 border-t border-white/10`}>
+              {kpiCards.map((card) => (
+                <div
+                  key={card.label}
+                  className={`${card.boxClass || 'bg-white/5 border-white/10'} rounded-xl p-3.5 border`}
+                >
+                  <span className="text-[11px] font-medium text-slate-300 uppercase tracking-wider block">
+                    {card.label}
+                  </span>
+                  <div className={`text-xl font-extrabold ${card.accent || 'text-white'} mt-1 font-mono tabular-nums truncate`}>
+                    {card.value}
+                  </div>
+                  <div className={`text-[11px] ${card.subAccent || 'text-slate-300'} mt-1 truncate`}>
+                    {card.sub}
+                  </div>
+                </div>
+              ))}
             </div>
-            <div className="text-[11px] text-slate-300 mt-1">
-              <span className="font-mono tabular-nums font-bold">{bdmPerformance.length}</span> BDMs active
-            </div>
-          </div>
-        </div>
+          );
+        })()}
       </div>
 
       {/* 3. SUB-NAVIGATION TABS */}
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
         {[
           { id: 'deals', label: 'Deals Monitor', icon: Briefcase, count: allDeals.length },
-          { id: 'pipeline', label: 'Master Pipeline', icon: Layers, count: (currentStats?.counts?.totalDeals || allDeals.length) },
           { id: 'lms', label: 'Lead Management (LMS)', icon: UserPlus, count: lmsCount },
           { id: 'bdm', label: 'BDM Team', icon: TrendingUp, count: bdmPerformance.length },
           { id: 'accounts', label: 'Accounts Desk', icon: CreditCard, count: accountsPerformance.length },
@@ -1118,51 +1454,6 @@ export default function AdminDashboard({
 
       {/* 4. VIEW CONTENT */}
 
-      {/* -------------------- TAB: MASTER PIPELINE -------------------- */}
-      {activeSubTab === 'pipeline' && (
-        <div className="space-y-4">
-          <DashboardStats
-            stats={currentStats}
-            activeFilter={pipelineFilterId}
-            onSelectFilter={(filterId, stageKey) => {
-              setPipelineFilterId(filterId);
-              setPipelineStageKey(stageKey || null);
-            }}
-            currentUser={currentUser || { role: 'ADMIN' }}
-            onRefreshStats={() => {
-              fetchAdminData();
-              if (onRefreshParent) onRefreshParent();
-            }}
-          />
-
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-3.5 sm:p-4 rounded-xl border border-slate-200 shadow-xs">
-            <div className="relative w-full sm:w-96">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                placeholder="Search company, client name, or deal code..."
-                value={pipelineSearch}
-                onChange={(e) => setPipelineSearch(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 rounded-lg pl-9 pr-3 py-2 text-xs sm:text-sm text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-800 transition-colors"
-              />
-            </div>
-
-            <div className="text-xs sm:text-sm text-slate-500 font-medium self-end sm:self-auto">
-              Showing <strong className="text-slate-900 font-bold font-mono tabular-nums">{pipelineFilteredDeals.length}</strong> active deals
-            </div>
-          </div>
-
-          <DealsTable
-            deals={pipelineFilteredDeals}
-            loading={loading}
-            currentUser={currentUser || { role: 'ADMIN' }}
-            onSelectDeal={(id) => onOpenDossier(id)}
-            onCollectBalance={onCollectBalance}
-            onEditDeal={onEditDeal}
-          />
-        </div>
-      )}
-
       {/* -------------------- TAB: LEAD MANAGEMENT SYSTEM (LMS) -------------------- */}
       {activeSubTab === 'lms' && (
         <LeadManagementWorkbench
@@ -1174,6 +1465,22 @@ export default function AdminDashboard({
       {/* -------------------- TAB 1: DEALS MONITOR -------------------- */}
       {activeSubTab === 'deals' && (
         <div className="space-y-4">
+          <DashboardStats
+            stats={currentStats}
+            activeFilter={pipelineFilterId}
+            hideFinancialStrip
+            onSelectFilter={(filterId, stageKey) => {
+              setPipelineFilterId(filterId);
+              setPipelineStageKey(stageKey || null);
+              setStageFilter(stageKey || 'ALL');
+            }}
+            currentUser={currentUser || { role: 'ADMIN' }}
+            onRefreshStats={() => {
+              fetchAdminData();
+              if (onRefreshParent) onRefreshParent();
+            }}
+          />
+
           {/* Controls: Search, Stage Filter, BDM Filter, Export */}
           <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col md:flex-row items-center justify-between gap-3">
             <div className="flex flex-1 flex-wrap items-center gap-3 w-full">
@@ -1191,15 +1498,23 @@ export default function AdminDashboard({
               {/* Stage Filter */}
               <select
                 value={stageFilter}
-                onChange={(e) => setStageFilter(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setStageFilter(val);
+                  setPipelineStageKey(val === 'ALL' ? null : val);
+                  setPipelineFilterId(val === 'ALL' ? 'ALL' : val);
+                }}
                 className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-700 font-medium focus:outline-none focus:border-slate-800"
               >
                 <option value="ALL">All Stages</option>
-                {Object.entries(STAGE_LABELS).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v.label}
-                  </option>
-                ))}
+                <option value="DEAL_CREATED">Deal Created</option>
+                <option value="PENDING_BALANCE">Pending Balance</option>
+                <option value="STAGE_04_ACCOUNTS_VERIFICATION">Accounts Queue</option>
+                <option value="STAGE_05_LEGAL_VERIFICATION">Legal Queue</option>
+                <option value="OPERATION_QUEUE">Operation Queue</option>
+                <option value="STAGE_06_OPERATIONS_PROCESSING">Operation Filling</option>
+                <option value="STAGE_08_FINAL_DOCS_DELIVERED">RM Queue</option>
+                <option value="COMPLETED">Completed</option>
               </select>
 
               {/* BDM Filter */}
@@ -1215,6 +1530,161 @@ export default function AdminDashboard({
                   </option>
                 ))}
               </select>
+
+              {/* Month & Year Calendar Popover (current month/year by default) */}
+              <div className="relative">
+                <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 focus-within:border-slate-800 rounded-lg px-2.5 py-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (dealFilterYear) setPickerYear(Math.max(2026, Number(dealFilterYear)));
+                      setShowMonthYearPicker((prev) => !prev);
+                    }}
+                    title="Select month and year"
+                    className="flex items-center gap-1.5 text-xs text-slate-700 font-semibold cursor-pointer"
+                  >
+                    <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <span>
+                      {dealFilterMonth && dealFilterYear
+                        ? `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(dealFilterMonth) - 1]} ${dealFilterYear}`
+                        : dealFilterYear
+                          ? `All ${dealFilterYear}`
+                          : 'All Months'}
+                    </span>
+                  </button>
+                  {(dealFilterMonth || dealFilterYear) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDealFilterMonth('');
+                        setDealFilterYear('');
+                        setDealFilterDate('');
+                        setShowMonthYearPicker(false);
+                      }}
+                      title="Clear month & year filter"
+                      className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                {showMonthYearPicker && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-40"
+                      onClick={() => setShowMonthYearPicker(false)}
+                    />
+                    <div className="absolute left-0 mt-1.5 w-60 bg-white border border-slate-200 rounded-xl shadow-xl p-3 z-50 space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <button
+                          type="button"
+                          onClick={() => setPickerYear((y) => Math.max(2026, y - 1))}
+                          disabled={pickerYear <= 2026}
+                          className="px-2 py-1 rounded-md border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
+                        >
+                          ‹
+                        </button>
+                        <span className="text-xs font-bold text-slate-900">{pickerYear}</span>
+                        <button
+                          type="button"
+                          onClick={() => setPickerYear((y) => y + 1)}
+                          className="px-2 py-1 rounded-md border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                        >
+                          ›
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-4 gap-1.5">
+                        {['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'].map(
+                          (mLabel, idx) => {
+                            const mVal = String(idx + 1).padStart(2, '0');
+                            const isSelected = dealFilterYear === String(pickerYear) && dealFilterMonth === mVal;
+                            return (
+                              <button
+                                key={mVal}
+                                type="button"
+                                onClick={() => {
+                                  setDealFilterYear(String(pickerYear));
+                                  setDealFilterMonth(mVal);
+                                  setDealFilterDate('');
+                                  setShowMonthYearPicker(false);
+                                }}
+                                className={`py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                                  isSelected
+                                    ? 'bg-slate-900 text-white'
+                                    : 'bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200/70'
+                                }`}
+                              >
+                                {mLabel}
+                              </button>
+                            );
+                          }
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-[11px]">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const now = new Date();
+                            const curY = String(now.getFullYear());
+                            const curM = String(now.getMonth() + 1).padStart(2, '0');
+                            setPickerYear(Math.max(2026, now.getFullYear()));
+                            setDealFilterYear(curY);
+                            setDealFilterMonth(curM);
+                            setDealFilterDate('');
+                            setShowMonthYearPicker(false);
+                          }}
+                          className="text-indigo-600 hover:text-indigo-800 font-semibold cursor-pointer"
+                        >
+                          This Month
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDealFilterYear('');
+                            setDealFilterMonth('');
+                            setDealFilterDate('');
+                            setShowMonthYearPicker(false);
+                          }}
+                          className="text-slate-500 hover:text-slate-800 font-semibold cursor-pointer"
+                        >
+                          All Months
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {/* Separate Single Day Date Filter (null/empty by default) */}
+              <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 focus-within:border-slate-800 rounded-lg px-2.5 py-1.5">
+                <input
+                  type="date"
+                  value={dealFilterDate}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setDealFilterDate(val);
+                    if (val) {
+                      setDealFilterYear(val.slice(0, 4));
+                      setDealFilterMonth(val.slice(5, 7));
+                    }
+                  }}
+                  title="Filter deals by specific date"
+                  className="bg-transparent text-xs text-slate-700 font-medium focus:outline-none"
+                />
+                {dealFilterDate && (
+                  <button
+                    type="button"
+                    onClick={() => setDealFilterDate('')}
+                    title="Clear date filter"
+                    className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="flex items-center gap-2">
@@ -1790,15 +2260,35 @@ export default function AdminDashboard({
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {opsPerformance.map((op) => (
               <div key={op.id} className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <h3 className="font-bold text-slate-900 text-sm">{op.fullName}</h3>
-                    <p className="text-xs text-slate-500">{op.email}</p>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <h3 className="font-bold text-slate-900 text-sm truncate">{op.fullName}</h3>
+                    <p className="text-xs text-slate-500 truncate">{op.email}</p>
                     {op.phone && <p className="text-xs text-slate-400">{op.phone}</p>}
                   </div>
-                  <span className="p-2 rounded-lg bg-cyan-50 text-cyan-700">
-                    <Cog className="w-4 h-4" />
-                  </span>
+                  <div className="flex flex-col items-end gap-1.5 shrink-0">
+                    <span className="p-2 rounded-lg bg-cyan-50 text-cyan-700">
+                      <Cog className="w-4 h-4" />
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        onClick={() => handleOpenEditMember({ ...op, role: 'OPERATIONS' })}
+                        title="Edit operation member details"
+                        className="px-2.5 py-1 text-slate-700 hover:text-indigo-700 bg-slate-50 hover:bg-indigo-50/80 rounded-lg border border-slate-300 hover:border-indigo-300 transition-colors flex items-center gap-1 text-[11px] font-bold shadow-2xs cursor-pointer"
+                      >
+                        <Edit3 className="w-3 h-3 text-slate-600" />
+                        <span>Edit</span>
+                      </button>
+                      <button
+                        onClick={() => setDeletingMember({ ...op, role: 'OPERATIONS' })}
+                        title="Remove operation member"
+                        className="px-2.5 py-1 text-rose-700 hover:text-rose-900 bg-rose-50 hover:bg-rose-100 rounded-lg border border-rose-300 hover:border-rose-400 transition-colors flex items-center gap-1 text-[11px] font-bold shadow-2xs cursor-pointer"
+                      >
+                        <Trash2 className="w-3 h-3 text-rose-600" />
+                        <span>Remove</span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
 
                 <div className="space-y-2">
@@ -2207,18 +2697,20 @@ export default function AdminDashboard({
                     className="w-full bg-white border border-slate-300 rounded-lg text-slate-900 focus-within:border-indigo-600 h-[42px] font-medium shadow-2xs"
                   />
                 </div>
-                <div>
-                  <label className="text-slate-700 font-semibold block mb-1">Monthly Sales Target (₹)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="1000"
-                    value={memberFormData.salesTarget}
-                    onChange={(e) => setMemberFormData({ ...memberFormData, salesTarget: e.target.value })}
-                    onWheel={(e) => e.target.blur()}
-                    className="w-full bg-white border border-slate-300 rounded-lg p-2.5 text-slate-900 focus:outline-none focus:border-indigo-600 font-semibold"
-                  />
-                </div>
+                {editingMember?.role !== 'OPERATIONS' && (
+                  <div>
+                    <label className="text-slate-700 font-semibold block mb-1">Monthly Sales Target (₹)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1000"
+                      value={memberFormData.salesTarget}
+                      onChange={(e) => setMemberFormData({ ...memberFormData, salesTarget: e.target.value })}
+                      onWheel={(e) => e.target.blur()}
+                      className="w-full bg-white border border-slate-300 rounded-lg p-2.5 text-slate-900 focus:outline-none focus:border-indigo-600 font-semibold"
+                    />
+                  </div>
+                )}
               </div>
 
               {/* Password */}
@@ -2235,8 +2727,10 @@ export default function AdminDashboard({
                 />
               </div>
 
-              {/* Role Option: Member vs Leader */}
-              <div>
+              {editingMember?.role !== 'OPERATIONS' && (
+                <>
+                  {/* Role Option: Member vs Leader */}
+                  <div>
                 <label className="text-slate-700 font-semibold block mb-1.5">
                   Hierarchy Position
                 </label>
@@ -2347,6 +2841,8 @@ export default function AdminDashboard({
                     )}
                   </div>
                 </div>
+              )}
+                </>
               )}
 
               {/* Form Buttons */}

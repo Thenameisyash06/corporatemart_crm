@@ -288,7 +288,10 @@ router.get('/admin-overview', authenticateToken, requireRoles('ADMIN'), async (r
         orderBy: { fullName: 'asc' },
       }),
       prisma.user.findMany({
-        where: { role: 'OPERATIONS' },
+        where: {
+          role: 'OPERATIONS',
+          NOT: { email: { startsWith: 'removed_' } },
+        },
         include: {
           assignedServices: {
             select: {
@@ -492,7 +495,7 @@ router.get('/admin-overview', authenticateToken, requireRoles('ADMIN'), async (r
       const services = op.assignedServices || [];
       const completed = services.filter((s) => s.status === 'COMPLETED').length;
       const inProgress = services.filter((s) =>
-        ['IN_PROGRESS', 'GOVT_SUBMITTED', 'QUERY_RAISED'].includes(s.status)
+        ['IN_PROGRESS', 'DRAFT_SHARED', 'GOVT_SUBMITTED', 'QUERY_RAISED'].includes(s.status)
       ).length;
       const pending = services.filter((s) =>
         ['PENDING', 'ASSIGNED'].includes(s.status)

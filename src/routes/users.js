@@ -228,47 +228,49 @@ router.put('/:id', authenticateToken, requireRoles('ADMIN'), async (req, res) =>
       updateData.salesTarget = parseFloat(salesTarget);
     }
 
-    // Leader / Member hierarchy logic
-    if (isLeader) {
-      updateData.leaderName = cleanName;
+    // Leader / Member hierarchy logic (BDM only)
+    if (user.role === 'BDM') {
+      if (isLeader) {
+        updateData.leaderName = cleanName;
 
-      // Update members under this leader
-      if (Array.isArray(memberIds)) {
-        // 1. Assign selected members
-        if (memberIds.length > 0) {
+        // Update members under this leader
+        if (Array.isArray(memberIds)) {
+          // 1. Assign selected members
+          if (memberIds.length > 0) {
+            await prisma.user.updateMany({
+              where: { id: { in: memberIds }, role: 'BDM' },
+              data: { leaderName: cleanName },
+            });
+          }
+
+          // 2. Unassign previous members not in memberIds
           await prisma.user.updateMany({
-            where: { id: { in: memberIds }, role: 'BDM' },
+            where: {
+              leaderName: oldName,
+              id: { notIn: [...memberIds, id] },
+              role: 'BDM',
+            },
+            data: { leaderName: 'Management' },
+          });
+        } else if (cleanName !== oldName) {
+          // Name changed, update all existing team members' leaderName
+          await prisma.user.updateMany({
+            where: { leaderName: oldName, role: 'BDM' },
             data: { leaderName: cleanName },
           });
         }
-
-        // 2. Unassign previous members not in memberIds
-        await prisma.user.updateMany({
-          where: {
-            leaderName: oldName,
-            id: { notIn: [...memberIds, id] },
-            role: 'BDM',
-          },
-          data: { leaderName: 'Management' },
-        });
-      } else if (cleanName !== oldName) {
-        // Name changed, update all existing team members' leaderName
-        await prisma.user.updateMany({
-          where: { leaderName: oldName, role: 'BDM' },
-          data: { leaderName: cleanName },
-        });
+      } else {
+        // User is a member
+        const wasLeader = user.leaderName === user.fullName;
+        if (wasLeader) {
+          // Demoting leader to member: reassign their team members to Management
+          await prisma.user.updateMany({
+            where: { leaderName: oldName, id: { not: id }, role: 'BDM' },
+            data: { leaderName: 'Management' },
+          });
+        }
+        updateData.leaderName = leaderName ? leaderName.trim() : 'Management';
       }
-    } else {
-      // User is a member
-      const wasLeader = user.leaderName === user.fullName;
-      if (wasLeader) {
-        // Demoting leader to member: reassign their team members to Management
-        await prisma.user.updateMany({
-          where: { leaderName: oldName, id: { not: id }, role: 'BDM' },
-          data: { leaderName: 'Management' },
-        });
-      }
-      updateData.leaderName = leaderName ? leaderName.trim() : 'Management';
     }
 
     const updatedUser = await prisma.user.update({
@@ -321,11 +323,29 @@ router.delete('/:id', authenticateToken, requireRoles('ADMIN'), async (req, res)
       data: { leaderName: 'Management' },
     });
 
-    // Check if user has deals created
-    const dealsCount = await prisma.deal.count({ where: { bdmId: id } });
+    // Unassign pending/in-progress Operations tasks & deals so they return to the Operation Manager queue
+    await Promise.all([
+      prisma.dealService.updateMany({
+        where: { assignedOpsUserId: id, status: { not: 'COMPLETED' } },
+        data: { assignedOpsUserId: null },
+      }),
+      prisma.deal.updateMany({
+        where: { assignedOpsUserId: id },
+        data: { assignedOpsUserId: null },
+      }),
+    ]);
 
-    if (dealsCount > 0) {
-      // Soft-delete to preserve foreign key constraints for historical deals
+    // Check if user has any historical foreign key references
+    const [dealsCount, assignedServicesCount, docsCount, auditLogsCount, paymentsCount] = await Promise.all([
+      prisma.deal.count({ where: { bdmId: id } }),
+      prisma.dealService.count({ where: { assignedOpsUserId: id } }),
+      prisma.document.count({ where: { uploadedByUserId: id } }),
+      prisma.auditLog.count({ where: { userId: id } }),
+      prisma.payment.count({ where: { verifiedById: id } }),
+    ]);
+
+    if (dealsCount + assignedServicesCount + docsCount + auditLogsCount + paymentsCount > 0) {
+      // Soft-delete to preserve foreign key constraints for historical records
       await prisma.user.update({
         where: { id },
         data: {
@@ -334,7 +354,7 @@ router.delete('/:id', authenticateToken, requireRoles('ADMIN'), async (req, res)
         },
       });
     } else {
-      // Hard delete if no deal references
+      // Hard delete if no references exist
       await prisma.user.delete({ where: { id } });
     }
 
