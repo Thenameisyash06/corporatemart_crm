@@ -132,7 +132,7 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
         setCoiFile(null);
         setDirectorAadhaarFiles({});
         setDirectorPanFiles({});
-        setPaymentProofFile(null);
+        setPaymentProofFiles([]);
         setKycFiles([]);
       } else if (initialData) {
         setForm((prev) => ({
@@ -158,7 +158,7 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
         setCoiFile(null);
         setDirectorAadhaarFiles({});
         setDirectorPanFiles({});
-        setPaymentProofFile(null);
+        setPaymentProofFiles([]);
         setKycFiles([]);
       } else {
         setForm({
@@ -207,7 +207,7 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
         setCoiFile(null);
         setDirectorAadhaarFiles({});
         setDirectorPanFiles({});
-        setPaymentProofFile(null);
+        setPaymentProofFiles([]);
         setKycFiles([]);
       }
       setStep(1);
@@ -266,7 +266,7 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
   const [coiFile, setCoiFile] = useState(null);
   const [directorAadhaarFiles, setDirectorAadhaarFiles] = useState({});
   const [directorPanFiles, setDirectorPanFiles] = useState({});
-  const [paymentProofFile, setPaymentProofFile] = useState(null);
+  const [paymentProofFiles, setPaymentProofFiles] = useState([]);
   const [kycFiles, setKycFiles] = useState([]);
   const [bdmList, setBdmList] = useState([]);
   const [servicesCatalog, setServicesCatalog] = useState(CORPORATEMART_SERVICES_CATALOG);
@@ -631,7 +631,7 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
         return false;
       }
     } else {
-      const hasProofOnFile = Boolean(paymentProofFile || (isEditMode && existingDocs.some(d => d.documentType === 'PAYMENT_PROOF' && !deletedDocIds.includes(d.id))));
+      const hasProofOnFile = Boolean(paymentProofFiles.length > 0 || (isEditMode && existingDocs.some(d => d.documentType === 'PAYMENT_PROOF' && !deletedDocIds.includes(d.id))));
       if (!hasProofOnFile) {
         const msg = 'Payment Verification: Please attach the bank transfer screenshot or payment receipt for Accounts audit.';
         setError(msg);
@@ -836,13 +836,17 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
         }
       }
 
-      // 4. Upload Payment Proof
-      if (paymentProofFile) {
+      // 4. Upload Payment Proof(s)
+      for (let i = 0; i < paymentProofFiles.length; i += 1) {
+        const proofFile = paymentProofFiles[i];
         await uploadDealDocument({
           dealId,
           documentType: 'PAYMENT_PROOF',
-          title: `Payment Proof - ${form.transactionReference || form.paymentMode || 'Proof'}`,
-          file: paymentProofFile,
+          title:
+            paymentProofFiles.length > 1
+              ? `Payment Proof #${i + 1} - ${form.transactionReference || form.paymentMode || 'Proof'}`
+              : `Payment Proof - ${form.transactionReference || form.paymentMode || 'Proof'}`,
+          file: proofFile,
         });
       }
 
@@ -1675,30 +1679,58 @@ export default function NewDealWizardModal({ isOpen, onClose, onSuccess, initial
                   {form.paymentMode !== 'CASH' && (
                     <div className="md:col-span-3">
                       <label className="text-xs text-slate-800 font-bold block mb-1">
-                        Payment Proof / Screenshot <span className="text-rose-500">*</span>
+                        Payment Proof / Screenshots <span className="text-rose-500">*</span>
+                        <span className="text-[11px] font-normal text-slate-500 ml-1">(Multiple screenshots allowed)</span>
                       </label>
-                      {isEditMode && existingDocs.some(d => d.documentType === 'PAYMENT_PROOF' && !deletedDocIds.includes(d.id)) && !paymentProofFile && (
-                        <div className="mb-2 p-2 bg-emerald-50 border border-emerald-200 rounded-lg flex items-center justify-between text-xs text-emerald-800">
-                          <div className="flex items-center gap-1.5 truncate">
-                            <Check className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
-                            <span className="truncate font-medium">
-                              Current File: {existingDocs.find(d => d.documentType === 'PAYMENT_PROOF' && !deletedDocIds.includes(d.id))?.title}
-                            </span>
-                          </div>
-                          <span className="text-[10px] bg-white text-emerald-700 px-2 py-0.5 rounded border border-emerald-200 font-bold">On File</span>
+                      {isEditMode && existingDocs.some(d => d.documentType === 'PAYMENT_PROOF' && !deletedDocIds.includes(d.id)) && (
+                        <div className="mb-2 space-y-1">
+                          {existingDocs
+                            .filter(d => d.documentType === 'PAYMENT_PROOF' && !deletedDocIds.includes(d.id))
+                            .map((doc) => (
+                              <div key={doc.id} className="p-2 bg-emerald-50 border border-emerald-200 rounded-lg flex items-center justify-between text-xs text-emerald-800">
+                                <div className="flex items-center gap-1.5 truncate">
+                                  <Check className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
+                                  <span className="truncate font-medium">Current File: {doc.title}</span>
+                                </div>
+                                <span className="text-[10px] bg-white text-emerald-700 px-2 py-0.5 rounded border border-emerald-200 font-bold">On File</span>
+                              </div>
+                            ))}
                         </div>
                       )}
                       <input
                         type="file"
-                        required
+                        multiple
+                        required={paymentProofFiles.length === 0 && !(isEditMode && existingDocs.some(d => d.documentType === 'PAYMENT_PROOF' && !deletedDocIds.includes(d.id)))}
                         accept="image/*,application/pdf"
-                        onChange={(e) => setPaymentProofFile(e.target.files?.[0] || null)}
+                        onChange={(e) => {
+                          const selected = Array.from(e.target.files || []);
+                          if (selected.length > 0) {
+                            setPaymentProofFiles((prev) => [...prev, ...selected]);
+                          }
+                          e.target.value = '';
+                        }}
                         className="text-xs text-slate-600 file:mr-2 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-medium file:bg-slate-900 file:text-white hover:file:bg-slate-800 w-full"
                       />
-                      {paymentProofFile && (
-                        <div className="text-[11px] text-emerald-700 flex items-center gap-1 mt-1 truncate">
-                          <Check className="w-3.5 h-3.5 flex-shrink-0" />
-                          <span className="truncate">{paymentProofFile.name} ({(paymentProofFile.size / 1024).toFixed(1)} KB)</span>
+                      {paymentProofFiles.length > 0 && (
+                        <div className="mt-2 space-y-1">
+                          {paymentProofFiles.map((file, idx) => (
+                            <div key={`${file.name}-${idx}`} className="text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-md px-2.5 py-1 flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 truncate">
+                                <Check className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
+                                <span className="truncate font-medium">
+                                  {file.name} ({(file.size / 1024).toFixed(1)} KB)
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setPaymentProofFiles((prev) => prev.filter((_, i) => i !== idx))}
+                                className="text-rose-600 hover:text-rose-800 font-bold text-xs px-1 cursor-pointer"
+                                title="Remove screenshot"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          ))}
                         </div>
                       )}
                     </div>
