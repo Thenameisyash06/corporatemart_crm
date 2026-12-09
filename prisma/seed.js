@@ -31,7 +31,6 @@ async function main() {
     { email: 'sarika.jayesh@corporatemart.com', passwordHash: 'Sarika@381J', fullName: 'Sarika Jayesh', role: 'BDM', salesTarget: 180000, phone: '+919876543201' },
     { email: 'jayesh.rohit@corporatemart.com', passwordHash: 'Jayesh@492R', fullName: 'Jayesh Rohit', role: 'BDM', salesTarget: 200000, phone: '+919876543202' },
     { email: 'neel.boda@corporatemart.com', passwordHash: 'Neel@715B', fullName: 'Neel Boda', role: 'BDM', salesTarget: 1271, phone: '+919876543203' },
-    { email: 'shashank.singhal@corporatemart.com', passwordHash: 'Shashank@528S', fullName: 'Shashank Singhal', role: 'BDM', salesTarget: 240000, phone: '+919876543204' },
     { email: 'krishna.parmar@corporatemart.com', passwordHash: 'Krishna@639P', fullName: 'Krishna Parmar', role: 'BDM', salesTarget: 140000, phone: '+919876543205' },
     { email: 'akash.chauhan@corporatemart.com', passwordHash: 'Akash@247C', fullName: 'Akash Chauhan', role: 'BDM', salesTarget: 148000, phone: '+919876543206' },
     { email: 'bhavin.manghani@corporatemart.com', passwordHash: 'Bhavin@814M', fullName: 'Bhavin Manghani', role: 'BDM', salesTarget: 100000, phone: '+919876543207' },

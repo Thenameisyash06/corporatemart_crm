@@ -637,12 +637,44 @@ export default function App() {
                 const target = Math.round(
                   Number(stats?.bdmMetrics?.target ?? currentUser?.salesTarget ?? 500000)
                 );
-                const totalCollected = Math.round(
-                  dateFilteredBdmDeals.reduce((sum, d) => sum + Number(d.amountReceived || 0), 0)
+                const bdmFinancialTotals = dateFilteredBdmDeals.reduce(
+                  (acc, d) => {
+                    const splitCount = 1 + (Array.isArray(d.coBdms) ? d.coBdms.length : 0);
+                    const splitFactor = 1 / splitCount;
+
+                    let dealVerifiedCollected = 0;
+                    if (Array.isArray(d.payments) && d.payments.length > 0) {
+                      dealVerifiedCollected = d.payments
+                        .filter((p) => p.status === 'VERIFIED')
+                        .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+                    } else if (
+                      d.isAccountsVerified ||
+                      ![
+                        'STAGE_01_PAYMENT_RECEIVED',
+                        'STAGE_02_DOCUMENTS_COLLECTED',
+                        'STAGE_04_ACCOUNTS_VERIFICATION',
+                        'STAGE_04_ACCOUNTS_REJECTED',
+                      ].includes(d.stage)
+                    ) {
+                      dealVerifiedCollected = Number(d.amountReceived || 0);
+                    }
+
+                    const gstDivisor =
+                      String(d.receivingAccount || '').trim().toLowerCase() === 'tendermart private limited'
+                        ? 1
+                        : 1.18;
+
+                    const baseTotalRevenue = Number(d.totalAmount || 0) / gstDivisor;
+                    const baseVerifiedCollected = dealVerifiedCollected / gstDivisor;
+
+                    acc.totalDealValue += baseTotalRevenue * splitFactor;
+                    acc.totalCollected += baseVerifiedCollected * splitFactor;
+                    return acc;
+                  },
+                  { totalDealValue: 0, totalCollected: 0 }
                 );
-                const totalDealValue = Math.round(
-                  dateFilteredBdmDeals.reduce((sum, d) => sum + Number(d.totalAmount || 0), 0)
-                );
+                const totalCollected = Math.round(bdmFinancialTotals.totalCollected);
+                const totalDealValue = Math.round(bdmFinancialTotals.totalDealValue);
                 const totalPending = Math.round(Math.max(0, totalDealValue - totalCollected));
                 const achievement = totalCollected;
                 const pending = Math.round(Math.max(0, target - achievement));
