@@ -23,11 +23,15 @@ import {
   Download,
   Search,
   Calendar,
+  Building2,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import api from '../lib/api';
 import { toast } from '../context/ToastContext';
 import DealFinancialMetrics, { calculateGst } from './DealFinancialMetrics';
 import { exportAccountsPaymentsToCsv } from '../lib/exportCsv';
+import PortalLoader from './PortalLoader';
 
 const COMMON_DISCREPANCY_REASONS = [
   'Bank statement credit not reflecting for this UTR reference',
@@ -72,6 +76,7 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
   const [savingPan, setSavingPan] = useState(false);
   const [verifyingPan, setVerifyingPan] = useState(false);
   const [exportingExcel, setExportingExcel] = useState(false);
+  const [activeDashboardMetric, setActiveDashboardMetric] = useState(null); // null | 'total' | 'received' | 'pending'
 
   const isDealPendingInAccounts = (d) => {
     if (!d) return false;
@@ -88,6 +93,34 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
     : deals;
   const pendingDeals = dateFilteredDeals.filter(isDealPendingInAccounts);
   const forwardedDeals = dateFilteredDeals.filter((d) => !isDealPendingInAccounts(d));
+
+  const accountsFinancialStats = dateFilteredDeals.reduce(
+    (acc, d) => {
+      const total = Number(d.totalAmount || 0);
+      const received = Number(d.amountReceived || 0);
+      const pending = Number(d.pendingAmount || 0);
+      acc.totalAmount += total;
+      acc.receivedAmount += received;
+      acc.pendingAmount += pending;
+      if (received > 0) acc.receivedCount += 1;
+      if (pending > 0) acc.pendingCount += 1;
+      return acc;
+    },
+    { totalAmount: 0, receivedAmount: 0, pendingAmount: 0, receivedCount: 0, pendingCount: 0 }
+  );
+
+  const dashboardMetricDeals =
+    activeDashboardMetric === 'received'
+      ? [...dateFilteredDeals]
+          .filter((d) => Number(d.amountReceived || 0) > 0)
+          .sort((a, b) => Number(b.amountReceived || 0) - Number(a.amountReceived || 0))
+      : activeDashboardMetric === 'pending'
+        ? [...dateFilteredDeals]
+            .filter((d) => Number(d.pendingAmount || 0) > 0)
+            .sort((a, b) => Number(b.pendingAmount || 0) - Number(a.pendingAmount || 0))
+        : activeDashboardMetric === 'total'
+          ? [...dateFilteredDeals].sort((a, b) => Number(b.totalAmount || 0) - Number(a.totalAmount || 0))
+          : [];
   const normalizedQueueSearch = queueSearch.trim().toLowerCase();
   const matchesQueueSearch = (d) => {
     if (!normalizedQueueSearch) return true;
@@ -331,6 +364,15 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
   );
   const firstPayment = selectedDeal?.payments?.[0];
 
+  if (loading && deals.length === 0) {
+    return (
+      <PortalLoader
+        title="Loading Accounts Verification Desk"
+        subtitle="Fetching payment tranches, receipts, and deal dossiers..."
+      />
+    );
+  }
+
   return (
     <div className="space-y-4">
       {/* Workbench Header */}
@@ -383,6 +425,216 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
           <button onClick={() => setFeedback(null)} className="font-bold ml-2">✕</button>
         </div>
       )}
+
+      {/* Accounts Financial Dashboard */}
+      <div className="space-y-3">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <button
+            type="button"
+            onClick={() => setActiveDashboardMetric((prev) => (prev === 'total' ? null : 'total'))}
+            className={`text-left p-4 rounded-xl border transition shadow-xs cursor-pointer ${
+              activeDashboardMetric === 'total'
+                ? 'bg-slate-900 text-white border-slate-900 ring-2 ring-slate-900/15'
+                : 'bg-white border-slate-200 hover:border-slate-300'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className={`text-[11px] font-bold uppercase tracking-wider ${activeDashboardMetric === 'total' ? 'text-slate-300' : 'text-slate-500'}`}>
+                Total Amount
+              </span>
+              <span className={`p-1.5 rounded-lg ${activeDashboardMetric === 'total' ? 'bg-white/10 text-white' : 'bg-slate-100 text-slate-700'}`}>
+                <IndianRupee className="w-4 h-4" />
+              </span>
+            </div>
+            <div className={`text-2xl font-extrabold mt-1.5 ${activeDashboardMetric === 'total' ? 'text-white' : 'text-slate-900'}`}>
+              ₹{Math.round(accountsFinancialStats.totalAmount).toLocaleString('en-IN')}
+            </div>
+            <div className={`mt-1.5 flex items-center justify-between text-[11px] font-medium ${activeDashboardMetric === 'total' ? 'text-slate-300' : 'text-slate-500'}`}>
+              <span>Across {dateFilteredDeals.length} deal{dateFilteredDeals.length === 1 ? '' : 's'}</span>
+              <span className="inline-flex items-center gap-1 font-semibold">
+                {activeDashboardMetric === 'total' ? 'Hide list' : 'View list'}
+                {activeDashboardMetric === 'total' ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+              </span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveDashboardMetric((prev) => (prev === 'received' ? null : 'received'))}
+            className={`text-left p-4 rounded-xl border transition shadow-xs cursor-pointer ${
+              activeDashboardMetric === 'received'
+                ? 'bg-emerald-700 text-white border-emerald-700 ring-2 ring-emerald-500/20'
+                : 'bg-white border-emerald-200 hover:border-emerald-400'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className={`text-[11px] font-bold uppercase tracking-wider ${activeDashboardMetric === 'received' ? 'text-emerald-100' : 'text-emerald-700'}`}>
+                Received Amount
+              </span>
+              <span className={`p-1.5 rounded-lg ${activeDashboardMetric === 'received' ? 'bg-white/15 text-white' : 'bg-emerald-50 text-emerald-700'}`}>
+                <CheckCircle2 className="w-4 h-4" />
+              </span>
+            </div>
+            <div className={`text-2xl font-extrabold mt-1.5 ${activeDashboardMetric === 'received' ? 'text-white' : 'text-emerald-700'}`}>
+              ₹{Math.round(accountsFinancialStats.receivedAmount).toLocaleString('en-IN')}
+            </div>
+            <div className={`mt-1.5 flex items-center justify-between text-[11px] font-medium ${activeDashboardMetric === 'received' ? 'text-emerald-100' : 'text-slate-500'}`}>
+              <span>{accountsFinancialStats.receivedCount} compan{accountsFinancialStats.receivedCount === 1 ? 'y' : 'ies'} paid</span>
+              <span className={`inline-flex items-center gap-1 font-semibold ${activeDashboardMetric === 'received' ? 'text-white' : 'text-emerald-700'}`}>
+                {activeDashboardMetric === 'received' ? 'Hide list' : 'View companies'}
+                {activeDashboardMetric === 'received' ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+              </span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveDashboardMetric((prev) => (prev === 'pending' ? null : 'pending'))}
+            className={`text-left p-4 rounded-xl border transition shadow-xs cursor-pointer ${
+              activeDashboardMetric === 'pending'
+                ? 'bg-amber-600 text-white border-amber-600 ring-2 ring-amber-500/20'
+                : 'bg-white border-amber-200 hover:border-amber-400'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className={`text-[11px] font-bold uppercase tracking-wider ${activeDashboardMetric === 'pending' ? 'text-amber-100' : 'text-amber-700'}`}>
+                Pending Amount
+              </span>
+              <span className={`p-1.5 rounded-lg ${activeDashboardMetric === 'pending' ? 'bg-white/15 text-white' : 'bg-amber-50 text-amber-700'}`}>
+                <Clock className="w-4 h-4" />
+              </span>
+            </div>
+            <div className={`text-2xl font-extrabold mt-1.5 ${activeDashboardMetric === 'pending' ? 'text-white' : 'text-amber-700'}`}>
+              ₹{Math.round(accountsFinancialStats.pendingAmount).toLocaleString('en-IN')}
+            </div>
+            <div className={`mt-1.5 flex items-center justify-between text-[11px] font-medium ${activeDashboardMetric === 'pending' ? 'text-amber-100' : 'text-slate-500'}`}>
+              <span>{accountsFinancialStats.pendingCount} compan{accountsFinancialStats.pendingCount === 1 ? 'y' : 'ies'} pending</span>
+              <span className={`inline-flex items-center gap-1 font-semibold ${activeDashboardMetric === 'pending' ? 'text-white' : 'text-amber-700'}`}>
+                {activeDashboardMetric === 'pending' ? 'Hide list' : 'View companies'}
+                {activeDashboardMetric === 'pending' ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+              </span>
+            </div>
+          </button>
+        </div>
+
+        {activeDashboardMetric && (
+          <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+            <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Building2 className={`w-4 h-4 ${
+                  activeDashboardMetric === 'received'
+                    ? 'text-emerald-600'
+                    : activeDashboardMetric === 'pending'
+                      ? 'text-amber-600'
+                      : 'text-slate-700'
+                }`} />
+                <div>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                    {activeDashboardMetric === 'received'
+                      ? `Company-Wise Received Amount (${dashboardMetricDeals.length})`
+                      : activeDashboardMetric === 'pending'
+                        ? `Company-Wise Pending Amount (${dashboardMetricDeals.length})`
+                        : `All Company Deals Financial Summary (${dashboardMetricDeals.length})`}
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Click any company row to open its verification details below
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveDashboardMetric(null)}
+                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 transition cursor-pointer"
+                title="Close list"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {dashboardMetricDeals.length === 0 ? (
+              <div className="p-6 text-center text-xs text-slate-500">
+                No companies found for this category{selectedDate ? ` on ${selectedDate}` : ''}.
+              </div>
+            ) : (
+              <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
+                <div className="grid grid-cols-12 gap-2 px-4 py-2 bg-slate-50/70 text-[10px] font-bold uppercase tracking-wider text-slate-500 sticky top-0 border-b border-slate-100">
+                  <div className="col-span-5">Company & Client Details</div>
+                  <div className="col-span-3">Deal / BDM / Account</div>
+                  <div className="col-span-2 text-right">Total Deal</div>
+                  <div className="col-span-2 text-right">
+                    {activeDashboardMetric === 'pending'
+                      ? 'Pending Amt'
+                      : activeDashboardMetric === 'received'
+                        ? 'Received Amt'
+                        : 'Received / Pending'}
+                  </div>
+                </div>
+                {dashboardMetricDeals.map((d) => {
+                  const totalAmt = Math.round(Number(d.totalAmount || 0));
+                  const recAmt = Math.round(Number(d.amountReceived || 0));
+                  const pendAmt = Math.round(Number(d.pendingAmount || 0));
+                  return (
+                    <div
+                      key={d.id}
+                      onClick={() => {
+                        setActiveQueueTab(isDealPendingInAccounts(d) ? 'pending' : 'forwarded');
+                        setSelectedDeal(d);
+                      }}
+                      className={`grid grid-cols-12 gap-2 px-4 py-2.5 items-center text-xs hover:bg-slate-50 transition cursor-pointer ${
+                        selectedDeal?.id === d.id ? 'bg-indigo-50/50' : ''
+                      }`}
+                    >
+                      <div className="col-span-5 min-w-0">
+                        <div className="font-bold text-slate-900 truncate">
+                          {d.client?.companyName || 'Unnamed Company'}
+                        </div>
+                        <div className="text-[11px] text-slate-500 truncate">
+                          {d.client?.clientName || '—'}
+                          {d.client?.phone ? ` • ${d.client.phone}` : ''}
+                        </div>
+                      </div>
+                      <div className="col-span-3 min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                            {d.dealCode}
+                          </span>
+                          <span className="text-[11px] text-slate-600 truncate">
+                            {d.bdm?.fullName || '—'}
+                          </span>
+                        </div>
+                        {d.receivingAccount && (
+                          <div className="text-[10px] text-slate-400 truncate mt-0.5">
+                            {d.receivingAccount}
+                          </div>
+                        )}
+                      </div>
+                      <div className="col-span-2 text-right font-semibold text-slate-700">
+                        ₹{totalAmt.toLocaleString('en-IN')}
+                      </div>
+                      <div className="col-span-2 text-right">
+                        {activeDashboardMetric === 'received' ? (
+                          <span className="font-extrabold text-emerald-700">
+                            ₹{recAmt.toLocaleString('en-IN')}
+                          </span>
+                        ) : activeDashboardMetric === 'pending' ? (
+                          <span className="font-extrabold text-amber-700">
+                            ₹{pendAmt.toLocaleString('en-IN')}
+                          </span>
+                        ) : (
+                          <div className="leading-tight">
+                            <div className="font-bold text-emerald-700">₹{recAmt.toLocaleString('en-IN')}</div>
+                            <div className="text-[10px] font-semibold text-amber-700">₹{pendAmt.toLocaleString('en-IN')}</div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
 
       {/* Split Screen Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 min-h-[640px]">

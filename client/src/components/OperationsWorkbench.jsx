@@ -57,6 +57,7 @@ import {
   detectSectorId,
 } from '../lib/sectorUtils';
 import { CORPORATEMART_SERVICES_CATALOG } from '../constants/servicesCatalog';
+import PortalLoader from './PortalLoader';
 
 // -----------------------------------------------------------------------------
 // DOCUMENT CATEGORIES FOR OPERATIONS
@@ -652,9 +653,9 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
   const [selectedAllocationDate, setSelectedAllocationDate] = useState(''); // 'YYYY-MM-DD' allocation arrival date filter
 
   // Fetch Deals and Operations Users
-  const fetchOpsData = async () => {
+  const fetchOpsData = async ({ silent = false } = {}) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const [dealsRes, opsTeamRes, accountsTeamRes, catalogRes] = await Promise.all([
         api.get('/deals', { params: { roleFilter: 'OPERATIONS', limit: 'all' } }),
         api.get('/users', { params: { role: 'OPERATIONS' } }),
@@ -1073,7 +1074,7 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
       } else {
         setFeedback({ type: 'success', message: 'Service task updated successfully.' });
       }
-      await fetchOpsData();
+      await fetchOpsData({ silent: true });
       if (onRefreshParent) onRefreshParent();
     } catch (err) {
       const errMsg = err.response?.data?.error || 'Failed to update service.';
@@ -1102,7 +1103,7 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
         userId: targetUserId || null,
       });
       setFeedback({ type: 'success', message: res.data.message });
-      await fetchOpsData();
+      await fetchOpsData({ silent: true });
       if (onRefreshParent) onRefreshParent();
     } catch (err) {
       setFeedback({ type: 'error', message: err.response?.data?.error || 'Assignment failed.' });
@@ -1144,7 +1145,7 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
 
       setFeedback({ type: 'success', message: `Deal ${target.dealCode} marked as Service Completed (Stage 07)!` });
       setDeliverableFile(null);
-      await fetchOpsData();
+      await fetchOpsData({ silent: true });
       if (onRefreshParent) onRefreshParent();
     } catch (err) {
       setFeedback({ type: 'error', message: err.response?.data?.error || 'Failed to complete service.' });
@@ -1195,7 +1196,7 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
       });
 
       setFeedback({ type: 'success', message: `Deliverables released to client (Stage 08)! Ready for RM Handover.` });
-      await fetchOpsData();
+      await fetchOpsData({ silent: true });
       if (onRefreshParent) onRefreshParent();
     } catch (err) {
       setFeedback({ type: 'error', message: err.response?.data?.error || 'Delivery dispatch failed.' });
@@ -1222,7 +1223,7 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
       });
       setRejectModalDeal(null);
       setRejectNotes('');
-      await fetchOpsData();
+      await fetchOpsData({ silent: true });
       if (onRefreshParent) onRefreshParent();
     } catch (err) {
       const msg = err.response?.data?.error || 'Failed to return file to Legal.';
@@ -1456,7 +1457,7 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
 
       // Reset to 1 default empty deliverable slot
       setDeliverableSlots([{ id: Date.now(), file: null, title: '' }]);
-      await fetchOpsData();
+      await fetchOpsData({ silent: true });
       if (onRefreshParent) onRefreshParent();
 
       // Automatically transition to the Complete section and select this completed filing
@@ -1493,7 +1494,7 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
       setDeliverableFile(null);
       const fileInput = document.getElementById('deliverable-file-input');
       if (fileInput) fileInput.value = '';
-      await fetchOpsData();
+      await fetchOpsData({ silent: true });
       if (onRefreshParent) onRefreshParent();
     } catch (err) {
       setFeedback({ type: 'error', message: err.response?.data?.error || err.message || 'Failed to upload certificate.' });
@@ -1528,7 +1529,7 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
       const fileInput = document.getElementById('ops-doc-file-input');
       if (fileInput) fileInput.value = '';
 
-      await fetchOpsData();
+      await fetchOpsData({ silent: true });
       if (onRefreshParent) onRefreshParent();
     } catch (err) {
       setFeedback({ type: 'error', message: err.response?.data?.error || err.message || 'Failed to attach document.' });
@@ -1552,7 +1553,7 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
       setActionLoading(true);
       await api.delete(`/documents/${docId}`);
       setFeedback({ type: 'success', message: 'Document removed from deal dossier.' });
-      await fetchOpsData();
+      await fetchOpsData({ silent: true });
       if (onRefreshParent) onRefreshParent();
     } catch (err) {
       setFeedback({ type: 'error', message: err.response?.data?.error || 'Failed to delete document.' });
@@ -1567,6 +1568,15 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
   // Unassigned tasks count
   const unassignedCount = allServices.filter((s) => !s.assignedOpsUserId).length;
   const overdueCount = allServices.filter((s) => s.isOverdue).length;
+
+  if (loading) {
+    return (
+      <PortalLoader
+        title="Loading Operations Desk"
+        subtitle="Fetching service filings, specialist assignments, and deadlines..."
+      />
+    );
+  }
 
   return (
     <div className="space-y-5">
