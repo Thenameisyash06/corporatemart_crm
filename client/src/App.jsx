@@ -34,6 +34,8 @@ import {
   Eye,
   EyeOff,
   Download,
+  Calendar,
+  X,
 } from 'lucide-react';
 
 export default function App() {
@@ -58,6 +60,11 @@ export default function App() {
   const [activeStageKey, setActiveStageKey] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
+  const [dealFilterYear, setDealFilterYear] = useState(() => String(new Date().getFullYear()));
+  const [dealFilterMonth, setDealFilterMonth] = useState(() => String(new Date().getMonth() + 1).padStart(2, '0'));
+  const [dealFilterDate, setDealFilterDate] = useState('');
+  const [showMonthYearPicker, setShowMonthYearPicker] = useState(false);
+  const [pickerYear, setPickerYear] = useState(() => Math.max(2026, new Date().getFullYear()));
   const [dealsPage, setDealsPage] = useState(1);
   const [dealsLimit, setDealsLimit] = useState(10);
   const [dealsPagination, setDealsPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
@@ -162,14 +169,15 @@ export default function App() {
     try {
       setLoading(true);
 
+      const isBdmUser = currentUser.role === 'BDM';
       const params = {
         page,
-        limit,
+        limit: isBdmUser ? 'all' : limit,
       };
-      if (activeStageKey) {
+      if (!isBdmUser && activeStageKey) {
         params.stage = activeStageKey;
       }
-      if (debouncedSearchQuery.trim()) {
+      if (!isBdmUser && debouncedSearchQuery.trim()) {
         params.search = debouncedSearchQuery.trim();
       }
 
@@ -562,7 +570,59 @@ export default function App() {
         )}
 
         {/* 1. MASTER / MY DEALS PIPELINE VIEW */}
-        {currentUser?.role !== 'ADMIN' && activeTab === 'pipeline' && (
+        {currentUser?.role !== 'ADMIN' && activeTab === 'pipeline' && (() => {
+          const isBdmUser = currentUser?.role === 'BDM';
+          const baseDeals = isBdmUser
+            ? deals.filter((d) => d.bdmId === currentUser.id || d.coBdms?.some((b) => b.id === currentUser.id))
+            : deals;
+
+          const bdmFilteredDeals = isBdmUser
+            ? baseDeals.filter((d) => {
+                if (dealFilterDate || dealFilterYear || dealFilterMonth) {
+                  const parsedDate = d.createdAt ? new Date(d.createdAt) : null;
+                  const dealDateKey =
+                    parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate.toLocaleDateString('en-CA') : '';
+                  if (!dealDateKey) return false;
+                  if (dealFilterDate) {
+                    if (dealDateKey !== dealFilterDate) return false;
+                  } else {
+                    if (dealFilterYear && dealDateKey.slice(0, 4) !== dealFilterYear) return false;
+                    if (dealFilterMonth && dealDateKey.slice(5, 7) !== dealFilterMonth) return false;
+                  }
+                }
+                if (activeStageKey) {
+                  if (activeStageKey === 'STAGE_04_ACCOUNTS_VERIFICATION') {
+                    if (!['STAGE_04_ACCOUNTS_VERIFICATION', 'STAGE_04_ACCOUNTS_REJECTED'].includes(d.stage)) return false;
+                  } else if (activeStageKey === 'STAGE_05_LEGAL_VERIFICATION') {
+                    if (!['STAGE_05_LEGAL_VERIFICATION', 'STAGE_05_LEGAL_REJECTED'].includes(d.stage)) return false;
+                  } else if (activeStageKey === 'STAGE_08_FINAL_DOCS_DELIVERED') {
+                    if (d.stage !== 'STAGE_08_FINAL_DOCS_DELIVERED' && d.stage !== 'STAGE_09_RM_HANDOVER') return false;
+                  } else if (activeStageKey === 'DEAL_CREATED') {
+                    if (!['STAGE_01_PAYMENT_RECEIVED', 'STAGE_02_BDM_ENTRY', 'STAGE_03_HANDOVER'].includes(d.stage)) return false;
+                  } else if (activeStageKey === 'PENDING_BALANCE') {
+                    if (Number(d.pendingAmount || 0) <= 0) return false;
+                  } else if (activeStageKey === 'OPERATION_QUEUE') {
+                    const hasUnassigned = (d.services || []).some((s) => !s.assignedOpsUserId);
+                    if (d.stage !== 'STAGE_06_OPERATIONS_PROCESSING' || !hasUnassigned) return false;
+                  } else if (activeStageKey === 'COMPLETED') {
+                    if (!['STAGE_07_SERVICE_COMPLETED', 'CLOSED'].includes(d.stage)) return false;
+                  } else if (d.stage !== activeStageKey) {
+                    return false;
+                  }
+                }
+                if (searchQuery.trim()) {
+                  const q = searchQuery.toLowerCase().trim();
+                  const code = (d.dealCode || '').toLowerCase();
+                  const company = (d.client?.companyName || '').toLowerCase();
+                  const client = (d.client?.clientName || '').toLowerCase();
+                  const bdmName = (d.bdm?.fullName || '').toLowerCase();
+                  return code.includes(q) || company.includes(q) || client.includes(q) || bdmName.includes(q);
+                }
+                return true;
+              })
+            : baseDeals;
+
+          return (
           <div className="space-y-4">
             <DashboardStats
               stats={stats}
@@ -572,44 +632,209 @@ export default function App() {
               onRefreshStats={fetchData}
             />
 
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-3.5 sm:p-4 rounded-xl border border-slate-200 shadow-xs">
-              <div className="relative w-full sm:w-96">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  placeholder="Search company, client name, or deal code..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg pl-9 pr-3 py-2 text-xs sm:text-sm text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-800 transition-colors"
-                />
-              </div>
-
-              <div className="flex items-center gap-3 self-end sm:self-auto">
-                <div className="text-xs sm:text-sm text-slate-500 font-medium">
-                  Showing <strong className="text-slate-900 font-bold font-mono tabular-nums">{currentUser?.role === 'BDM' ? (dealsPagination?.total ?? deals.length) : deals.length}</strong> {currentUser?.role === 'BDM' ? 'personal deals' : 'active deals'}
+            <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 bg-white p-3.5 sm:p-4 rounded-xl border border-slate-200 shadow-xs">
+              <div className="flex flex-1 flex-wrap items-center gap-2.5">
+                <div className="relative flex-1 min-w-[200px]">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    placeholder="Search company, client name, or deal code..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg pl-9 pr-3 py-2 text-xs sm:text-sm text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-800 transition-colors"
+                  />
                 </div>
 
-                {currentUser?.role === 'BDM' && (
+                {isBdmUser && (
+                  <>
+                    {/* Stage Filter */}
+                    <select
+                      value={activeStageKey || 'ALL'}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setActiveStageKey(val === 'ALL' ? null : val);
+                        setActiveFilterId(val === 'ALL' ? 'ALL' : val);
+                      }}
+                      className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-700 font-medium focus:outline-none focus:border-slate-800"
+                    >
+                      <option value="ALL">All Stages</option>
+                      <option value="DEAL_CREATED">Deal Created</option>
+                      <option value="PENDING_BALANCE">Pending Balance</option>
+                      <option value="STAGE_04_ACCOUNTS_VERIFICATION">Accounts Queue</option>
+                      <option value="STAGE_05_LEGAL_VERIFICATION">Legal Queue</option>
+                      <option value="OPERATION_QUEUE">Operation Queue</option>
+                      <option value="STAGE_06_OPERATIONS_PROCESSING">Operation Filling</option>
+                      <option value="STAGE_08_FINAL_DOCS_DELIVERED">RM Queue</option>
+                      <option value="COMPLETED">Completed</option>
+                    </select>
+
+                    {/* Month & Year Calendar Popover */}
+                    <div className="relative">
+                      <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 focus-within:border-slate-800 rounded-lg px-2.5 py-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (dealFilterYear) setPickerYear(Math.max(2026, Number(dealFilterYear)));
+                            setShowMonthYearPicker((prev) => !prev);
+                          }}
+                          title="Select month and year"
+                          className="flex items-center gap-1.5 text-xs text-slate-700 font-semibold cursor-pointer"
+                        >
+                          <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <span>
+                            {dealFilterMonth && dealFilterYear
+                              ? `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(dealFilterMonth) - 1]} ${dealFilterYear}`
+                              : dealFilterYear
+                                ? `All ${dealFilterYear}`
+                                : 'All Months'}
+                          </span>
+                        </button>
+                        {(dealFilterMonth || dealFilterYear) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDealFilterMonth('');
+                              setDealFilterYear('');
+                              setDealFilterDate('');
+                              setShowMonthYearPicker(false);
+                            }}
+                            title="Clear month & year filter"
+                            className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+
+                      {showMonthYearPicker && (
+                        <>
+                          <div
+                            className="fixed inset-0 z-40"
+                            onClick={() => setShowMonthYearPicker(false)}
+                          />
+                          <div className="absolute left-0 mt-1.5 w-60 bg-white border border-slate-200 rounded-xl shadow-xl p-3 z-50 space-y-2.5">
+                            <div className="flex items-center justify-between">
+                              <button
+                                type="button"
+                                onClick={() => setPickerYear((y) => Math.max(2026, y - 1))}
+                                disabled={pickerYear <= 2026}
+                                className="px-2 py-1 rounded-md border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
+                              >
+                                ‹
+                              </button>
+                              <span className="text-xs font-bold text-slate-900">{pickerYear}</span>
+                              <button
+                                type="button"
+                                onClick={() => setPickerYear((y) => y + 1)}
+                                className="px-2 py-1 rounded-md border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                              >
+                                ›
+                              </button>
+                            </div>
+
+                            <div className="grid grid-cols-4 gap-1.5">
+                              {['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'].map(
+                                (mLabel, idx) => {
+                                  const mVal = String(idx + 1).padStart(2, '0');
+                                  const isSelected = dealFilterYear === String(pickerYear) && dealFilterMonth === mVal;
+                                  return (
+                                    <button
+                                      key={mVal}
+                                      type="button"
+                                      onClick={() => {
+                                        setDealFilterYear(String(pickerYear));
+                                        setDealFilterMonth(mVal);
+                                        setDealFilterDate('');
+                                        setShowMonthYearPicker(false);
+                                      }}
+                                      className={`py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                                        isSelected
+                                          ? 'bg-slate-900 text-white'
+                                          : 'bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200/70'
+                                      }`}
+                                    >
+                                      {mLabel}
+                                    </button>
+                                  );
+                                }
+                              )}
+                            </div>
+
+                            <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-[11px]">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const now = new Date();
+                                  setPickerYear(Math.max(2026, now.getFullYear()));
+                                  setDealFilterYear(String(now.getFullYear()));
+                                  setDealFilterMonth(String(now.getMonth() + 1).padStart(2, '0'));
+                                  setDealFilterDate('');
+                                  setShowMonthYearPicker(false);
+                                }}
+                                className="text-indigo-600 hover:text-indigo-800 font-semibold cursor-pointer"
+                              >
+                                This Month
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDealFilterYear('');
+                                  setDealFilterMonth('');
+                                  setDealFilterDate('');
+                                  setShowMonthYearPicker(false);
+                                }}
+                                className="text-slate-500 hover:text-slate-800 font-semibold cursor-pointer"
+                              >
+                                All Months
+                              </button>
+                            </div>
+                          </div>
+                        </>
+                      )}
+                    </div>
+
+                    {/* Separate Single Day Date Filter */}
+                    <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 focus-within:border-slate-800 rounded-lg px-2.5 py-1.5">
+                      <input
+                        type="date"
+                        value={dealFilterDate}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setDealFilterDate(val);
+                          if (val) {
+                            setDealFilterYear(val.slice(0, 4));
+                            setDealFilterMonth(val.slice(5, 7));
+                          }
+                        }}
+                        title="Filter deals by specific date"
+                        className="bg-transparent text-xs text-slate-700 font-medium focus:outline-none"
+                      />
+                      {dealFilterDate && (
+                        <button
+                          type="button"
+                          onClick={() => setDealFilterDate('')}
+                          title="Clear date filter"
+                          className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+
+              <div className="flex items-center gap-3 self-end sm:self-auto shrink-0">
+                <div className="text-xs sm:text-sm text-slate-500 font-medium">
+                  Showing <strong className="text-slate-900 font-bold font-mono tabular-nums">{isBdmUser ? bdmFilteredDeals.length : deals.length}</strong> {isBdmUser ? 'personal deals' : 'active deals'}
+                </div>
+
+                {isBdmUser && (
                   <button
                     type="button"
-                    onClick={async () => {
-                      try {
-                        let exportDeals = deals;
-                        if ((dealsPagination?.total ?? deals.length) > deals.length) {
-                          const res = await api.get('/deals', {
-                            params: {
-                              roleFilter: 'BDM',
-                              limit: 'all',
-                              ...(searchQuery ? { search: searchQuery } : {}),
-                            },
-                          });
-                          exportDeals = res.data?.deals || deals;
-                        }
-                        const safeName = (currentUser?.fullName || 'BDM').replace(/\s+/g, '_');
-                        exportDealsToCsv(exportDeals, `${safeName}_Deals_Report.xlsx`);
-                      } catch (err) {
-                        toast.error('Failed to export BDM deals.');
-                      }
+                    onClick={() => {
+                      const safeName = (currentUser?.fullName || 'BDM').replace(/\s+/g, '_');
+                      exportDealsToCsv(bdmFilteredDeals, `${safeName}_Deals_Report.xlsx`);
                     }}
                     className="h-9 px-3.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-xs transition cursor-pointer"
                   >
@@ -621,15 +846,13 @@ export default function App() {
             </div>
 
             <DealsTable
-              deals={currentUser?.role === 'BDM'
-                ? deals.filter((d) => d.bdmId === currentUser.id || d.coBdms?.some((b) => b.id === currentUser.id))
-                : deals}
+              deals={bdmFilteredDeals}
               loading={loading}
               currentUser={currentUser}
               onSelectDeal={(id) => setSelectedDealId(id)}
               onCollectBalance={(deal) => setBalanceModalDeal(deal)}
               onEditDeal={(deal) => setDealToEdit(deal)}
-              pagination={dealsPagination}
+              pagination={isBdmUser ? null : dealsPagination}
               onPageChange={(p) => {
                 setDealsPage(p);
                 fetchData(p, dealsLimit);
@@ -641,7 +864,8 @@ export default function App() {
               }}
             />
           </div>
-        )}
+          );
+        })()}
 
         {/* 2. ACCOUNTS WORKBENCH (Only Accounts) */}
         {currentUser?.role !== 'ADMIN' && activeTab === 'accounts' && currentUser?.role === 'ACCOUNTS' && (
