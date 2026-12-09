@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import api from '../lib/api';
 import { toast } from '../context/ToastContext';
+import PortalLoader from './PortalLoader';
 
 const DEFAULT_RENEWAL_TEMPLATES = [
   { name: 'DIR-3 KYC Annual Filing (Director KYC)', dueMonths: 11, desc: 'Mandatory annual filing before September 30' },
@@ -417,6 +418,15 @@ export default function RmWorkbench({ currentUser, onRefreshParent, onOpenDossie
   const activeFilingCount = deals.filter((d) => d.stage !== 'CLOSED' && !(d.services?.length > 0 && d.services.every((s) => s.status === 'COMPLETED'))).length;
   const readyHandoverCount = deals.filter((d) => d.stage !== 'CLOSED' && d.services?.length > 0 && d.services.every((s) => s.status === 'COMPLETED')).length;
   const closedCount = deals.filter((d) => d.stage === 'CLOSED').length;
+
+  if (loading && deals.length === 0) {
+    return (
+      <PortalLoader
+        title="Loading RM & Renewals Desk"
+        subtitle="Fetching client handovers, deliverables, and renewal schedules..."
+      />
+    );
+  }
 
   return (
     <div className="space-y-4">

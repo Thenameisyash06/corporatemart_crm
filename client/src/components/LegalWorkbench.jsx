@@ -37,6 +37,7 @@ import { uploadFileDirect } from '../lib/upload';
 import { toast } from '../context/ToastContext';
 import DealFinancialMetrics from './DealFinancialMetrics';
 import { exportLegalDealsToExcel } from '../lib/exportCsv';
+import PortalLoader from './PortalLoader';
 
 const COMMON_LEGAL_DEFICIENCIES = [
   'Director name spelling mismatch between PAN card and Aadhaar',
@@ -542,6 +543,15 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
 
   const verifiedDocsCount = allDocs.filter((d) => d.isVerified).length;
   const firstPayment = selectedDeal?.payments?.[0];
+
+  if (loading && deals.length === 0) {
+    return (
+      <PortalLoader
+        title="Loading Legal Scrutiny Desk"
+        subtitle="Fetching compliance dossiers, KYC documents, and agreements..."
+      />
+    );
+  }
 
   return (
     <div className="space-y-4">

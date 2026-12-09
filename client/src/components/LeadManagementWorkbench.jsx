@@ -45,6 +45,7 @@ import { uploadFileDirect } from '../lib/upload';
 import { toast } from '../context/ToastContext';
 import { exportLeadsToCsv } from '../lib/exportCsv';
 import CountryCodePhoneInput from './CountryCodePhoneInput';
+import PortalLoader from './PortalLoader';
 
 // -----------------------------------------------------------------------------
 // MASTER CONFIGURATION & DROPDOWN DATA
@@ -2150,6 +2151,15 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
       setExportingCsv(false);
     }
   };
+
+  if (loading && leads.length === 0) {
+    return (
+      <PortalLoader
+        title="Loading Lead Management (LMS)"
+        subtitle="Fetching leads, follow-ups, and funnel analytics..."
+      />
+    );
+  }
 
   return (
     <div className="space-y-5">

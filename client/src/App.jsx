@@ -11,6 +11,7 @@ import OperationsWorkbench from './components/OperationsWorkbench';
 import RmWorkbench from './components/RmWorkbench';
 import AdminDashboard from './components/AdminDashboard';
 import LeadManagementWorkbench from './components/LeadManagementWorkbench';
+import PortalLoader from './components/PortalLoader';
 import MeetingTodayPopup from './components/MeetingTodayPopup';
 import LeadAlertPopup from './components/LeadAlertPopup';
 import { filterTodayMeetings } from './lib/meetingUtils';
@@ -315,6 +316,29 @@ export default function App() {
     setDealsPage(1);
   };
 
+  const isBdmRole = currentUser?.role === 'BDM';
+  const bdmPersonalDeals = isBdmRole
+    ? deals.filter((d) => d.bdmId === currentUser.id || d.coBdms?.some((b) => b.id === currentUser.id))
+    : deals;
+
+  const dateFilteredBdmDeals = isBdmRole
+    ? bdmPersonalDeals.filter((d) => {
+        if (dealFilterDate || dealFilterYear || dealFilterMonth) {
+          const parsedDate = d.createdAt ? new Date(d.createdAt) : null;
+          const dealDateKey =
+            parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate.toLocaleDateString('en-CA') : '';
+          if (!dealDateKey) return false;
+          if (dealFilterDate) {
+            if (dealDateKey !== dealFilterDate) return false;
+          } else {
+            if (dealFilterYear && dealDateKey.slice(0, 4) !== dealFilterYear) return false;
+            if (dealFilterMonth && dealDateKey.slice(5, 7) !== dealFilterMonth) return false;
+          }
+        }
+        return true;
+      })
+    : deals;
+
   // ---------------------------------------------------------------------------
   // STRICT ROLE-BASED ACCESS CONTROL (RBAC) FOR TABS
   // ---------------------------------------------------------------------------
@@ -338,7 +362,7 @@ export default function App() {
         if (role === 'BDM') {
       return [
         { id: 'lms', label: 'LMS', icon: UserPlus },
-        { id: 'pipeline', label: 'CRM', icon: Layers, badge: deals.length },
+        { id: 'pipeline', label: 'CRM', icon: Layers, badge: dateFilteredBdmDeals.length },
       ];
     }
 
@@ -571,25 +595,11 @@ export default function App() {
 
         {/* 1. MASTER / MY DEALS PIPELINE VIEW */}
         {currentUser?.role !== 'ADMIN' && activeTab === 'pipeline' && (() => {
-          const isBdmUser = currentUser?.role === 'BDM';
-          const baseDeals = isBdmUser
-            ? deals.filter((d) => d.bdmId === currentUser.id || d.coBdms?.some((b) => b.id === currentUser.id))
-            : deals;
+          const isBdmUser = isBdmRole;
+          const baseDeals = bdmPersonalDeals;
 
           const bdmFilteredDeals = isBdmUser
-            ? baseDeals.filter((d) => {
-                if (dealFilterDate || dealFilterYear || dealFilterMonth) {
-                  const parsedDate = d.createdAt ? new Date(d.createdAt) : null;
-                  const dealDateKey =
-                    parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate.toLocaleDateString('en-CA') : '';
-                  if (!dealDateKey) return false;
-                  if (dealFilterDate) {
-                    if (dealDateKey !== dealFilterDate) return false;
-                  } else {
-                    if (dealFilterYear && dealDateKey.slice(0, 4) !== dealFilterYear) return false;
-                    if (dealFilterMonth && dealDateKey.slice(5, 7) !== dealFilterMonth) return false;
-                  }
-                }
+            ? dateFilteredBdmDeals.filter((d) => {
                 if (activeStageKey) {
                   if (activeStageKey === 'STAGE_04_ACCOUNTS_VERIFICATION') {
                     if (!['STAGE_04_ACCOUNTS_VERIFICATION', 'STAGE_04_ACCOUNTS_REJECTED'].includes(d.stage)) return false;
@@ -622,10 +632,67 @@ export default function App() {
               })
             : baseDeals;
 
+          const dynamicBdmStats = isBdmUser
+            ? (() => {
+                const target = Math.round(
+                  Number(stats?.bdmMetrics?.target ?? currentUser?.salesTarget ?? 500000)
+                );
+                const totalCollected = Math.round(
+                  dateFilteredBdmDeals.reduce((sum, d) => sum + Number(d.amountReceived || 0), 0)
+                );
+                const totalDealValue = Math.round(
+                  dateFilteredBdmDeals.reduce((sum, d) => sum + Number(d.totalAmount || 0), 0)
+                );
+                const totalPending = Math.round(Math.max(0, totalDealValue - totalCollected));
+                const achievement = totalCollected;
+                const pending = Math.round(Math.max(0, target - achievement));
+                const progressPercent = target > 0 ? Math.min(100, Math.round((achievement / target) * 100)) : 0;
+
+                return {
+                  counts: {
+                    totalDeals: dateFilteredBdmDeals.length,
+                    pendingBdmHandover: 0,
+                    pendingAccounts: dateFilteredBdmDeals.filter((d) => d.stage === 'STAGE_04_ACCOUNTS_VERIFICATION').length,
+                    accountsRejected: dateFilteredBdmDeals.filter((d) => d.stage === 'STAGE_04_ACCOUNTS_REJECTED').length,
+                    pendingLegal: dateFilteredBdmDeals.filter((d) => d.stage === 'STAGE_05_LEGAL_VERIFICATION').length,
+                    legalRejected: dateFilteredBdmDeals.filter((d) => d.stage === 'STAGE_05_LEGAL_REJECTED').length,
+                    inOperations: dateFilteredBdmDeals.filter((d) => d.stage === 'STAGE_06_OPERATIONS_PROCESSING').length,
+                    myOpsTasks: 0,
+                    completedServices: dateFilteredBdmDeals.filter((d) => d.stage === 'STAGE_07_SERVICE_COMPLETED').length,
+                    pendingRmHandover: dateFilteredBdmDeals.filter(
+                      (d) => d.stage === 'STAGE_08_FINAL_DOCS_DELIVERED' || d.stage === 'STAGE_09_RM_HANDOVER'
+                    ).length,
+                    closedDeals: dateFilteredBdmDeals.filter((d) => d.stage === 'CLOSED').length,
+                    pendingBalanceVerifications: 0,
+                  },
+                  financials: {
+                    totalDealValue,
+                    totalCollected,
+                    totalPending,
+                  },
+                  bdmMetrics: {
+                    target,
+                    achievement,
+                    pending,
+                    received: achievement,
+                    progressPercent,
+                    totalDeals: dateFilteredBdmDeals.length,
+                  },
+                };
+              })()
+            : stats;
+
           return (
+          loading && deals.length === 0 ? (
+            <PortalLoader
+              title="Loading CRM Deals"
+              subtitle="Fetching your deals, payment tranches, and stage pipeline..."
+            />
+          ) : (
           <div className="space-y-4">
             <DashboardStats
-              stats={stats}
+              key={isBdmUser ? `${dealFilterYear}-${dealFilterMonth}-${dealFilterDate}` : 'default'}
+              stats={dynamicBdmStats}
               activeFilter={activeFilterId}
               onSelectFilter={handleFilterSelect}
               currentUser={currentUser}
@@ -864,6 +931,7 @@ export default function App() {
               }}
             />
           </div>
+          )
           );
         })()}
 

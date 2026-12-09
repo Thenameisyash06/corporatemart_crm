@@ -28,6 +28,7 @@ import api from '../lib/api';
 import { toast } from '../context/ToastContext';
 import DealFinancialMetrics, { calculateGst } from './DealFinancialMetrics';
 import { exportAccountsPaymentsToCsv } from '../lib/exportCsv';
+import PortalLoader from './PortalLoader';
 
 const COMMON_DISCREPANCY_REASONS = [
   'Bank statement credit not reflecting for this UTR reference',
@@ -330,6 +331,15 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
     (p) => p.status === 'PENDING_VERIFICATION' && p.trancheNumber > 1
   );
   const firstPayment = selectedDeal?.payments?.[0];
+
+  if (loading && deals.length === 0) {
+    return (
+      <PortalLoader
+        title="Loading Accounts Verification Desk"
+        subtitle="Fetching payment tranches, receipts, and deal dossiers..."
+      />
+    );
+  }
 
   return (
     <div className="space-y-4">

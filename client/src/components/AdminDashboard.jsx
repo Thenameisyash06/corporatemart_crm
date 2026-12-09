@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import LeadManagementWorkbench from './LeadManagementWorkbench';
 import DashboardStats from './DashboardStats';
 import DealsTable from './DealsTable';
+import PortalLoader from './PortalLoader';
 import {
   TrendingUp,
   UserPlus,
@@ -956,6 +957,15 @@ export default function AdminDashboard({
       (c.city || '').toLowerCase().includes(q)
     );
   });
+
+  if (loading && !data) {
+    return (
+      <PortalLoader
+        title="Loading Admin Command Center"
+        subtitle="Syncing deals, financials, and department metrics..."
+      />
+    );
+  }
 
   return (
     <div className="space-y-6">

@@ -57,6 +57,7 @@ import {
   detectSectorId,
 } from '../lib/sectorUtils';
 import { CORPORATEMART_SERVICES_CATALOG } from '../constants/servicesCatalog';
+import PortalLoader from './PortalLoader';
 
 // -----------------------------------------------------------------------------
 // DOCUMENT CATEGORIES FOR OPERATIONS
@@ -1567,6 +1568,15 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
   // Unassigned tasks count
   const unassignedCount = allServices.filter((s) => !s.assignedOpsUserId).length;
   const overdueCount = allServices.filter((s) => s.isOverdue).length;
+
+  if (loading && deals.length === 0) {
+    return (
+      <PortalLoader
+        title="Loading Operations Desk"
+        subtitle="Fetching service filings, specialist assignments, and deadlines..."
+      />
+    );
+  }
 
   return (
     <div className="space-y-5">
