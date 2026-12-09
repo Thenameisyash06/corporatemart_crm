@@ -355,7 +355,8 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
   };
 
   const pendingAmount = selectedDeal ? Number(selectedDeal.pendingAmount) : 0;
-  const paymentProofDoc = selectedDeal?.documents?.find((d) => d.documentType === 'PAYMENT_PROOF');
+  const paymentProofDocs = (selectedDeal?.documents || []).filter((d) => d.documentType === 'PAYMENT_PROOF');
+  const paymentProofDoc = paymentProofDocs[0];
   const companyPanDoc = selectedDeal?.documents?.find(
     (d) => d.documentType === 'COMPANY_PAN' || (d.documentType === 'KYC_PAN' && d.title?.toLowerCase().includes('pan'))
   );
@@ -938,6 +939,29 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
                       );
                     })}
                 </div>
+
+                {paymentProofDocs.length > 0 && (
+                  <div className="space-y-1.5 pt-2 border-t border-slate-200/80">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                      Uploaded Payment Screenshots ({paymentProofDocs.length})
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {paymentProofDocs.map((doc, idx) => (
+                        <button
+                          key={doc.id}
+                          type="button"
+                          onClick={() => handlePreviewDoc(doc.id)}
+                          className="px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-800 rounded-lg text-xs font-semibold border border-slate-300 flex items-center gap-1.5 shadow-2xs cursor-pointer transition"
+                        >
+                          <Eye className="w-3.5 h-3.5 text-indigo-600" />
+                          <span className="truncate max-w-[200px]">
+                            {doc.title || `Payment Proof #${idx + 1}`}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* DEAL TRANSACTION REMARK (ACCOUNTS DESK) */}
