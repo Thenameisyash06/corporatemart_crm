@@ -42,6 +42,7 @@ import {
   File,
   CreditCard,
   IndianRupee,
+  MessageSquare,
 } from 'lucide-react';
 import api from '../lib/api';
 import { uploadDealDocument } from '../lib/upload';
@@ -975,6 +976,10 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
       }
 
       return true;
+    }).sort((a, b) => {
+      const aUnassigned = !a.assignedOpsUserId ? 0 : 1;
+      const bUnassigned = !b.assignedOpsUserId ? 0 : 1;
+      return aUnassigned - bUnassigned;
     });
   }, [allServices, selectedSectorFilter, selectedStatusFilter, selectedAssigneeFilter, selectedUrgencyFilter, selectedAllocationDate, searchQuery, currentUser]);
 
@@ -1344,7 +1349,9 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
 
       const isKinjalPandya =
         (currentUser?.email || '').toLowerCase().trim() === 'kinjal.pandya@corporatemart.com' ||
-        (currentUser?.fullName || '').toLowerCase().includes('kinjal');
+        (currentUser?.fullName || '').toLowerCase().includes('kinjal') ||
+        (svc?.assignedOpsUser?.email || '').toLowerCase().trim() === 'kinjal.pandya@corporatemart.com' ||
+        (svc?.assignedOpsUser?.fullName || '').toLowerCase().includes('kinjal');
 
       // 2. Mark service as officially COMPLETED (or return to Operation Manager if Kinjal Pandya)
       if (isKinjalPandya) {
