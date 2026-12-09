@@ -52,7 +52,6 @@ import PortalLoader from './PortalLoader';
 // -----------------------------------------------------------------------------
 export const LMS_LEADERS = [
   'Jayesh Rohit',
-  'Shashank Singhal',
   'Vishishta Dixit',
   'Yash Rathod',
   'Management',
@@ -62,7 +61,6 @@ export const LMS_BDMS = [
   'Sarika Jayesh',
   'Jayesh Rohit',
   'Neel Boda',
-  'Shashank Singhal',
   'Krishna Parmar',
   'Akash Chauhan',
   'Bhavin Manghani',
@@ -88,11 +86,10 @@ export const BDM_LEADER_MAP = {
   'Sarika Jayesh': 'Jayesh Rohit',
   'Jayesh Rohit': 'Jayesh Rohit',
   'Neel Boda': 'Management',
-  'Shashank Singhal': 'Shashank Singhal',
   'Krishna Parmar': 'Vishishta Dixit',
   'Akash Chauhan': 'Vishishta Dixit',
-  'Bhavin Manghani': 'Shashank Singhal',
-  'Mauli Koshti': 'Shashank Singhal',
+  'Bhavin Manghani': 'Management',
+  'Mauli Koshti': 'Management',
   'Vishishta Dixit': 'Vishishta Dixit',
   'Mitali Shah': 'Management',
   'Akash Rawal': 'Jayesh Rohit',
@@ -101,20 +98,19 @@ export const BDM_LEADER_MAP = {
   'Vairagi Shah': 'Yash Rathod',
   'Pandya Parimal': 'Yash Rathod',
   'Rathod Mehul': 'Yash Rathod',
-  'Panchal Kunal': 'Shashank Singhal',
+  'Panchal Kunal': 'Management',
   'Yash Rathod': 'Yash Rathod',
   'Pankaj Solanki': 'Management',
   'Rishi Hemnani': 'Yash Rathod',
   'Vinay Raj': 'Vishishta Dixit',
   'Himanshu Goswami': 'Vishishta Dixit',
-  'Jimit Panchal': 'Shashank Singhal',
+  'Jimit Panchal': 'Management',
 };
 
 export const BDM_TARGET_MAP = {
   'Sarika Jayesh': 180000,
   'Jayesh Rohit': 200000,
   'Neel Boda': 1271,
-  'Shashank Singhal': 240000,
   'Krishna Parmar': 140000,
   'Akash Chauhan': 148000,
   'Bhavin Manghani': 100000,
@@ -335,7 +331,12 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
   const [selectedBdmDetailModal, setSelectedBdmDetailModal] = useState(null);
   const [adminCockpitTab, setAdminCockpitTab] = useState('ALL'); // 'ALL' | 'LEADERS' | 'MEMBERS' | 'ACTIVE_ONLY'
   const [adminCockpitSearch, setAdminCockpitSearch] = useState('');
-  const [bdmDetailModalTab, setBdmDetailModalTab] = useState('FOLLOWUPS'); // 'FOLLOWUPS' | 'METRICS'
+  const [bdmDetailModalTab, setBdmDetailModalTab] = useState('FOLLOWUPS'); // 'FOLLOWUPS' | 'METRICS' | 'PROSPECT_REPORT'
+  const [prospectReportMonth, setProspectReportMonth] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  });
+  const [selectedProspectDay, setSelectedProspectDay] = useState(null);
 
   // Quotation File Upload State
   const [quotationFile, setQuotationFile] = useState(null);
@@ -4869,7 +4870,7 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
       {/* 7. DETAILED BDM DOSSIER & PERFORMANCE MODAL */}
       {selectedBdmDetailModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+          <div className={`bg-white rounded-2xl shadow-2xl border border-slate-200 w-full ${bdmDetailModalTab === 'PROSPECT_REPORT' ? 'max-w-5xl' : 'max-w-4xl'} max-h-[92vh] flex flex-col overflow-hidden transition-all`}>
             {/* Modal Header */}
             <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
               <div className="flex items-center gap-3">
@@ -5006,6 +5007,20 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
               >
                 <Award className="w-3.5 h-3.5" />
                 <span>Conversion & Performance</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setBdmDetailModalTab('PROSPECT_REPORT');
+                  setSelectedProspectDay(null);
+                }}
+                className={`pb-2.5 px-3 text-xs font-semibold border-b-2 transition cursor-pointer flex items-center gap-1.5 ${bdmDetailModalTab === 'PROSPECT_REPORT'
+                  ? 'border-slate-900 text-slate-900 font-bold'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+                  }`}
+              >
+                <Calendar className="w-3.5 h-3.5" />
+                <span>Prospect Report</span>
               </button>
             </div>
 
@@ -5219,6 +5234,230 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
                   </div>
                 </div>
               )}
+
+              {/* TAB 3: PROSPECT REPORT (MONTHLY CALENDAR) */}
+              {bdmDetailModalTab === 'PROSPECT_REPORT' && (() => {
+                const [yearStr, monthStr] = (prospectReportMonth || '').split('-');
+                const year = parseInt(yearStr, 10) || new Date().getFullYear();
+                const monthIdx = (parseInt(monthStr, 10) || (new Date().getMonth() + 1)) - 1;
+                const daysInMonth = new Date(year, monthIdx + 1, 0).getDate();
+                const firstDayOfWeek = new Date(year, monthIdx, 1).getDay(); // 0 = Sun
+                const monthLabel = new Date(year, monthIdx, 1).toLocaleDateString('en-IN', {
+                  month: 'long',
+                  year: 'numeric',
+                });
+                const todayKey = new Date().toLocaleDateString('en-CA');
+
+                // Group all leads for this BDM / Leader by YYYY-MM-DD (using createdAt)
+                const leadsByDate = {};
+                const memberLeads = selectedBdmDetailModal.leads || [];
+                memberLeads.forEach((l) => {
+                  if (!l.createdAt) return;
+                  const parsed = new Date(l.createdAt);
+                  if (Number.isNaN(parsed.getTime())) return;
+                  const dateKey = parsed.toLocaleDateString('en-CA');
+                  if (!dateKey.startsWith(`${year}-${String(monthIdx + 1).padStart(2, '0')}-`)) return;
+                  if (!leadsByDate[dateKey]) leadsByDate[dateKey] = [];
+                  leadsByDate[dateKey].push(l);
+                });
+
+                let filledDaysCount = 0;
+                let missedDaysCount = 0;
+                let totalMonthLeads = 0;
+
+                for (let d = 1; d <= daysInMonth; d++) {
+                  const key = `${year}-${String(monthIdx + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                  const dayCount = leadsByDate[key]?.length || 0;
+                  totalMonthLeads += dayCount;
+                  if (key <= todayKey) {
+                    if (dayCount > 0) filledDaysCount += 1;
+                    else missedDaysCount += 1;
+                  }
+                }
+
+                const shiftMonth = (delta) => {
+                  const nextDate = new Date(year, monthIdx + delta, 1);
+                  setProspectReportMonth(
+                    `${nextDate.getFullYear()}-${String(nextDate.getMonth() + 1).padStart(2, '0')}`
+                  );
+                  setSelectedProspectDay(null);
+                };
+
+                const selectedDayLeads = selectedProspectDay ? (leadsByDate[selectedProspectDay] || []) : [];
+
+                return (
+                  <div className="space-y-4">
+                    {/* Calendar Controls & Monthly Summary */}
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => shiftMonth(-1)}
+                          className="px-2.5 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 cursor-pointer transition"
+                        >
+                          ← Prev
+                        </button>
+                        <div className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm font-bold text-slate-900 min-w-[160px] text-center">
+                          {monthLabel}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => shiftMonth(1)}
+                          className="px-2.5 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 cursor-pointer transition"
+                        >
+                          Next →
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span className="px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-300 text-emerald-800 font-bold">
+                          Filled Days: {filledDaysCount}
+                        </span>
+                        <span className="px-3 py-1.5 rounded-lg bg-rose-50 border border-rose-300 text-rose-800 font-bold">
+                          0-Lead Days: {missedDaysCount}
+                        </span>
+                        <span className="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-bold">
+                          Total Leads: {totalMonthLeads}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Legend */}
+                    <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600 px-1">
+                      <span className="inline-flex items-center gap-1.5 font-medium">
+                        <span className="w-3.5 h-3.5 rounded bg-emerald-500 inline-block" />
+                        Green = Leads Filled (shows lead count)
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 font-medium">
+                        <span className="w-3.5 h-3.5 rounded bg-rose-500 inline-block" />
+                        Red = No Leads Filled (0 Leads)
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 font-medium">
+                        <span className="w-3.5 h-3.5 rounded bg-slate-200 inline-block" />
+                        Gray = Upcoming Date
+                      </span>
+                    </div>
+
+                    {/* Large Monthly Calendar Grid */}
+                    <div className="border border-slate-200 rounded-2xl overflow-hidden bg-white shadow-xs">
+                      <div className="grid grid-cols-7 bg-slate-900 text-white text-xs font-bold uppercase tracking-wider">
+                        {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((dayName) => (
+                          <div key={dayName} className="py-2.5 text-center border-r border-slate-800 last:border-r-0">
+                            {dayName}
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="grid grid-cols-7 gap-2 p-3 bg-slate-50/70">
+                        {Array.from({ length: firstDayOfWeek }).map((_, idx) => (
+                          <div key={`empty-${idx}`} className="min-h-[86px] sm:min-h-[96px] rounded-xl bg-transparent" />
+                        ))}
+
+                        {Array.from({ length: daysInMonth }).map((_, idx) => {
+                          const dayNum = idx + 1;
+                          const dateKey = `${year}-${String(monthIdx + 1).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
+                          const dayLeads = leadsByDate[dateKey] || [];
+                          const count = dayLeads.length;
+                          const isFuture = dateKey > todayKey;
+                          const isToday = dateKey === todayKey;
+                          const isSelected = selectedProspectDay === dateKey;
+
+                          let squareClasses =
+                            'bg-slate-100 border-slate-200 text-slate-400 cursor-default';
+                          if (!isFuture) {
+                            if (count > 0) {
+                              squareClasses =
+                                'bg-emerald-50 border-emerald-400 text-emerald-950 hover:bg-emerald-100 cursor-pointer shadow-2xs';
+                            } else {
+                              squareClasses =
+                                'bg-rose-50 border-rose-300 text-rose-900 hover:bg-rose-100 cursor-pointer';
+                            }
+                          }
+
+                          return (
+                            <button
+                              key={dateKey}
+                              type="button"
+                              disabled={isFuture}
+                              onClick={() => setSelectedProspectDay(isSelected ? null : dateKey)}
+                              className={`min-h-[86px] sm:min-h-[96px] p-2.5 rounded-xl border-2 flex flex-col justify-between text-left transition ${squareClasses} ${
+                                isToday ? 'ring-2 ring-slate-900 ring-offset-1' : ''
+                              } ${isSelected ? 'ring-2 ring-indigo-600 ring-offset-1' : ''}`}
+                            >
+                              <div className="flex items-center justify-between w-full">
+                                <span className="text-sm sm:text-base font-extrabold">{dayNum}</span>
+                                {isToday && (
+                                  <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-900 text-white">
+                                    Today
+                                  </span>
+                                )}
+                              </div>
+
+                              {isFuture ? (
+                                <span className="text-[11px] font-medium text-slate-400">—</span>
+                              ) : count > 0 ? (
+                                <div className="mt-1">
+                                  <span className="inline-flex items-center justify-center px-2 py-1 rounded-lg bg-emerald-600 text-white text-xs font-extrabold shadow-2xs">
+                                    {count} {count === 1 ? 'Lead' : 'Leads'}
+                                  </span>
+                                </div>
+                              ) : (
+                                <div className="mt-1">
+                                  <span className="inline-flex items-center justify-center px-2 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-bold">
+                                    0 Leads
+                                  </span>
+                                </div>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Selected Day Lead Details */}
+                    {selectedProspectDay && (
+                      <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2.5">
+                        <div className="flex items-center justify-between">
+                          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                            Leads Filled on {new Date(selectedProspectDay + 'T00:00:00').toLocaleDateString('en-IN', {
+                              day: '2-digit',
+                              month: 'short',
+                              year: 'numeric',
+                              weekday: 'short',
+                            })} ({selectedDayLeads.length})
+                          </h4>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedProspectDay(null)}
+                            className="text-xs text-slate-500 hover:text-slate-800 font-semibold cursor-pointer"
+                          >
+                            Close
+                          </button>
+                        </div>
+                        {selectedDayLeads.length === 0 ? (
+                          <p className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg p-3 font-medium">
+                            No leads were filled on this day.
+                          </p>
+                        ) : (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-52 overflow-y-auto">
+                            {selectedDayLeads.map((l) => (
+                              <div key={l.id} className="p-2.5 bg-emerald-50/50 border border-emerald-200 rounded-lg text-xs">
+                                <div className="font-bold text-slate-900">{l.companyName}</div>
+                                <div className="text-[11px] text-slate-600">
+                                  {l.directorName || '—'} • {l.mobileNo || '—'}
+                                </div>
+                                <div className="text-[11px] font-semibold text-emerald-800 mt-0.5">
+                                  Value: ₹{Number(l.dealValue || 0).toLocaleString('en-IN')} • {l.clientStatus || 'Warm'}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Modal Footer */}
