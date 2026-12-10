@@ -1071,7 +1071,23 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
 
       // Requirement: When marking a service as COMPLETED
       if (updates.status === 'COMPLETED') {
-        const deal = activeDeal || selectedDeal || (deals || []).find((d) => d.id === dealId);
+        const deal = (deals || []).find((d) => d.id === dealId) || activeDeal || selectedDeal;
+
+        const totalAmt = Math.round(Number(deal?.totalAmount || 0));
+        const receivedAmt = Math.round(Number(deal?.amountReceived || 0));
+        const pendingAmt = Math.max(0, Math.round(Number(deal?.pendingAmount ?? (totalAmt - receivedAmt))));
+        const hasUnverified = (deal?.payments || []).some((p) => p.status !== 'VERIFIED');
+        if (pendingAmt > 0 || hasUnverified || !deal?.isAccountsVerified) {
+          toast.error(
+            `Service cannot be marked as COMPLETED until full payment is received and verified by Accounts (Pending: ₹${pendingAmt.toLocaleString('en-IN')}).`,
+            'Full Payment Required'
+          );
+          setFeedback({
+            type: 'error',
+            message: `Service cannot be marked as COMPLETED until full payment is received and verified by Accounts (Pending: ₹${pendingAmt.toLocaleString('en-IN')}).`,
+          });
+          return;
+        }
 
         // Requirement: If deliverable not submitted, service cannot complete
         const docs = deal?.documents || [];
@@ -1285,6 +1301,23 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
     }
 
     if (newStatus === 'COMPLETED') {
+      const deal = (deals || []).find((d) => d.id === dealId) || activeDeal || selectedDeal;
+      const totalAmt = Math.round(Number(deal?.totalAmount || 0));
+      const receivedAmt = Math.round(Number(deal?.amountReceived || 0));
+      const pendingAmt = Math.max(0, Math.round(Number(deal?.pendingAmount ?? (totalAmt - receivedAmt))));
+      const hasUnverified = (deal?.payments || []).some((p) => p.status !== 'VERIFIED');
+      if (pendingAmt > 0 || hasUnverified || !deal?.isAccountsVerified) {
+        toast.error(
+          `Cannot select COMPLETED until full payment is received and verified by Accounts (Pending: ₹${pendingAmt.toLocaleString('en-IN')}).`,
+          'Full Payment Required'
+        );
+        setFeedback({
+          type: 'error',
+          message: `Cannot mark as COMPLETED until full payment is received and verified by Accounts (Pending: ₹${pendingAmt.toLocaleString('en-IN')}).`,
+        });
+        return;
+      }
+
       // Unlock deliverable submission gate
       setMilestoneStatusMap((prev) => ({ ...prev, [serviceId]: 'COMPLETED' }));
       toast.info(
@@ -2123,12 +2156,22 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                                 <option value="DRAFT_SHARED">Draft shared</option>
                                 <option
                                   value="COMPLETED"
-                                  title="Set milestone to Completed to unlock deliverable submission below"
+                                  disabled={isPaymentPending && !isServiceLocked}
+                                  title={
+                                    isPaymentPending && !isServiceLocked
+                                      ? 'Full payment must be received and verified before marking Completed'
+                                      : 'Set milestone to Completed to unlock deliverable submission below'
+                                  }
                                 >
-                                  Completed {isServiceLocked ? '(Locked)' : '(Unlocks Deliverables)'}
+                                  Completed {isServiceLocked ? '(Locked)' : isPaymentPending ? '(Full Payment Required)' : '(Unlocks Deliverables)'}
                                 </option>
                               </select>
-                              {!isServiceLocked && !isMilestoneSetToComplete && (
+                              {!isServiceLocked && isPaymentPending && (
+                                <p className="text-[10px] text-amber-700 mt-1 font-semibold leading-tight">
+                                  🔒 Full payment must be received & verified by Accounts before marking Completed.
+                                </p>
+                              )}
+                              {!isServiceLocked && !isMilestoneSetToComplete && !isPaymentPending && (
                                 <p className="text-[10px] text-slate-500 mt-1 font-medium leading-tight">
                                   ℹ️ Set Milestone to COMPLETED to open deliverable submission below.
                                 </p>
@@ -2572,9 +2615,14 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                                         <option value="DRAFT_SHARED">Draft shared</option>
                                         <option
                                           value="COMPLETED"
-                                          title="Set milestone to Completed to open deliverable submission"
+                                          disabled={isSvcPaymentPending && !isTableSvcLocked}
+                                          title={
+                                            isSvcPaymentPending && !isTableSvcLocked
+                                              ? 'Full payment must be received and verified before marking Completed'
+                                              : 'Set milestone to Completed to open deliverable submission'
+                                          }
                                         >
-                                          Completed {isTableSvcLocked ? '(Locked)' : '(Ready to Complete)'}
+                                          Completed {isTableSvcLocked ? '(Locked)' : isSvcPaymentPending ? '(Payment Pending)' : '(Ready to Complete)'}
                                         </option>
                                       </select>
                                       {isTableSvcLocked && (
@@ -2643,14 +2691,24 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                                     </span>
                                   ) : (
                                     <button
+                                      type="button"
+                                      disabled={actionLoading || isSvcPaymentPending}
                                       onClick={() =>
                                         handleUpdateService(svc.dealId, svc.id, {
                                           status: 'COMPLETED',
                                           completedAt: new Date().toISOString(),
                                         })
                                       }
-                                      className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-semibold transition shadow-xs flex items-center gap-1"
-                                      title="Mark task completed"
+                                      className={`px-2 py-1 rounded-lg text-[11px] font-semibold transition shadow-xs flex items-center gap-1 ${
+                                        isSvcPaymentPending
+                                          ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                                          : 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer'
+                                      }`}
+                                      title={
+                                        isSvcPaymentPending
+                                          ? 'Full payment must be received and verified before marking completed'
+                                          : 'Mark task completed'
+                                      }
                                     >
                                       <Check className="w-3 h-3" />
                                     </button>
@@ -3672,9 +3730,14 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                                         <option value="DRAFT_SHARED">Draft shared</option>
                                         <option
                                           value="COMPLETED"
-                                          title="Set milestone to Completed to open deliverable submission"
+                                          disabled={dIsPaymentPending && !isModalSvcLocked}
+                                          title={
+                                            dIsPaymentPending && !isModalSvcLocked
+                                              ? 'Full payment must be received and verified before marking Completed'
+                                              : 'Set milestone to Completed to open deliverable submission'
+                                          }
                                         >
-                                          Completed {isModalSvcLocked ? '(Locked)' : '(Ready to Complete)'}
+                                          Completed {isModalSvcLocked ? '(Locked)' : dIsPaymentPending ? '(Full Payment Required)' : '(Ready to Complete)'}
                                         </option>
                                       </select>
                                     </div>
