@@ -765,3 +765,94 @@ export function exportLegalDealsToExcel(
   const baseName = filename.replace(/\.(csv|xlsx?)$/i, '');
   XLSX.writeFile(workbook, `${baseName}.xlsx`);
 }
+
+/**
+ * Export LMS BDM & Team Leaders Performance Tracker cards to Excel.
+ */
+export function exportLmsBdmTrackerToCsv(bdmCards = [], filename = 'LMS_BDM_Performance_Tracker.xlsx') {
+  const headers = [
+    { key: 'name', label: 'BDM / Leader Name' },
+    { key: 'role', label: 'Role' },
+    { key: 'leaderName', label: 'Team Leader' },
+    { key: 'selfClosedValue', label: 'Self Closed Value (INR)' },
+    { key: 'selfFunnelValue', label: 'Funnel Value - Self Filled (INR)' },
+    { key: 'totalFunnelValue', label: 'Total Funnel Value - All Leads (INR)' },
+    { key: 'totalLeads', label: 'Total Leads' },
+    { key: 'activeLeads', label: 'Active Leads' },
+    { key: 'hotCount', label: 'Hot Leads' },
+    { key: 'warmCount', label: 'Warm Leads' },
+    { key: 'lostCount', label: 'Lost Leads' },
+    { key: 'closedCount', label: 'Closed Won' },
+    { key: 'overdueCount', label: 'Overdue Follow-ups' },
+    { key: 'maxDaysOverdue', label: 'Max Days Overdue' },
+    { key: 'nextMeeting', label: 'Next Meeting' },
+    { key: 'lastFollowUp', label: 'Last Follow-up' },
+    { key: 'nearestEdc', label: 'Nearest EDC' },
+  ];
+
+  const cleanBdmName = (raw) =>
+    String(raw || '').replace(/\s*\([^)]*\)/g, '').trim().toLowerCase();
+
+  const rows = (bdmCards || []).map((member) => {
+    const memberKey = cleanBdmName(member.name);
+    const memberLeads = member.leads || [];
+    const selfFilledFunnel =
+      memberLeads.length > 0
+        ? memberLeads
+            .filter((l) => {
+              const cs = (l.clientStatus || 'warm').toLowerCase();
+              const isActiveLead =
+                l.leadStatus !== 'CLOSED_WON' &&
+                l.leadStatus !== 'CLOSED_LOST' &&
+                cs !== 'closed' &&
+                cs !== 'lost';
+              return isActiveLead && cleanBdmName(l.bdmName1) === memberKey;
+            })
+            .reduce((sum, l) => sum + (parseFloat(l.dealValue) || 0), 0)
+        : Number(member.totalFunnel || 0);
+
+    const selfClosedVal =
+      memberLeads.length > 0
+        ? memberLeads
+            .filter((l) => {
+              const cs = (l.clientStatus || '').toLowerCase();
+              const isWonLead = l.leadStatus === 'CLOSED_WON' || cs === 'closed';
+              return isWonLead && cleanBdmName(l.bdmName1) === memberKey;
+            })
+            .reduce((sum, l) => sum + (parseFloat(l.dealValue) || 0), 0)
+        : Number(member.closedValue || 0);
+
+    return {
+      name: member.name || '',
+      role: member.isLeader ? 'Team Leader' : 'BDM Member',
+      leaderName: member.leaderName || (member.isLeader ? member.name : 'Management'),
+      selfClosedValue: Math.round(selfClosedVal),
+      selfFunnelValue: Math.round(selfFilledFunnel),
+      totalFunnelValue: Math.round(Number(member.totalFunnel || 0)),
+      totalLeads: member.totalLeads || 0,
+      activeLeads: member.activeLeads || 0,
+      hotCount: member.hotCount || 0,
+      warmCount: member.warmCount || 0,
+      lostCount: member.lostCount || 0,
+      closedCount: member.closedCount || 0,
+      overdueCount: member.pendingFollowupsCount || 0,
+      maxDaysOverdue: member.maxDaysOverdue || 0,
+      nextMeeting: member.nextMeetingLead
+        ? `${member.nextMeetingLead.companyName || ''}${member.nextMeetingLead.meetingDate ? ` (${new Date(member.nextMeetingLead.meetingDate).toLocaleDateString('en-IN')})` : ''}`
+        : '—',
+      lastFollowUp: member.lastFollowUp?.companyName || '—',
+      nearestEdc: member.nearestEdcLead?.expectedDateOfCloser
+        ? `${member.nearestEdcLead.companyName || ''} (${new Date(member.nearestEdcLead.expectedDateOfCloser).toLocaleDateString('en-IN')})`
+        : '—',
+    };
+  });
+
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(
+    workbook,
+    buildAutoFittedSheet(headers, rows, { maxRowHeight: 65 }),
+    'BDM Performance Tracker'
+  );
+  const baseName = filename.replace(/\.(csv|xlsx?)$/i, '');
+  XLSX.writeFile(workbook, `${baseName}.xlsx`);
+}
