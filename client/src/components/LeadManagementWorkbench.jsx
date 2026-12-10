@@ -43,7 +43,7 @@ import {
 import api from '../lib/api';
 import { uploadFileDirect } from '../lib/upload';
 import { toast } from '../context/ToastContext';
-import { exportLeadsToCsv } from '../lib/exportCsv';
+import { exportLeadsToCsv, exportLmsBdmTrackerToCsv } from '../lib/exportCsv';
 import CountryCodePhoneInput from './CountryCodePhoneInput';
 import PortalLoader from './PortalLoader';
 
@@ -2194,15 +2194,6 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
             </button>
           )}
 
-          <button
-            onClick={handleExportCsv}
-            disabled={exportCount === 0 || exportingCsv}
-            className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition disabled:opacity-50"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>{exportingCsv ? 'Exporting...' : `Export CSV (${exportCount})`}</span>
-          </button>
-
           {/* LOG NEW LEAD BUTTON (BDM ONLY - REMOVED FOR ADMIN) */}
           {!isAdmin && (
             <button
@@ -2385,6 +2376,24 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
                   ₹{Number(adminTotalFunnel).toLocaleString('en-IN')}
                 </span>
               </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const listToExport = filteredAdminCards.length > 0 ? filteredAdminCards : adminBdmCards;
+                  if (listToExport.length === 0) {
+                    toast.warning('No BDM tracker records available to export.');
+                    return;
+                  }
+                  exportLmsBdmTrackerToCsv(listToExport, 'BDM_Performance_Tracker.xlsx');
+                  toast.success(`Exported ${listToExport.length} BDM tracker details to Excel!`);
+                }}
+                disabled={adminBdmCards.length === 0}
+                className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-xs transition disabled:opacity-50 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Export Excel</span>
+              </button>
 
               {selectedTeamMemberFilter !== 'ALL' && (
                 <button
@@ -2596,17 +2605,38 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
                         </div>
 
                         <div className="text-right">
-                          <span className="text-sm font-mono font-bold text-slate-900 block leading-tight">
-                            ₹{Number(member.totalFunnel || 0).toLocaleString('en-IN')}
-                          </span>
-                          <span className="text-[9px] text-slate-400 uppercase font-medium">
-                            Funnel Value
-                          </span>
-                          {(member.salesTarget || BDM_TARGET_MAP[member.name]) ? (
-                            <span className="text-[10px] text-slate-600 block font-medium mt-0.5">
-                              Target: ₹{Number(member.salesTarget || BDM_TARGET_MAP[member.name]).toLocaleString('en-IN')}
-                            </span>
-                          ) : null}
+                          {(() => {
+                            const memberKey = (member.name || '').toLowerCase();
+                            const memberLeads = member.leads || [];
+                            const selfFilledFunnel = memberLeads
+                              .filter((l) => {
+                                const cs = (l.clientStatus || 'warm').toLowerCase();
+                                const isActiveLead = l.leadStatus !== 'CLOSED_WON' && l.leadStatus !== 'CLOSED_LOST' && cs !== 'closed' && cs !== 'lost';
+                                return isActiveLead && getCanonicalBdmName(l.bdmName1).toLowerCase() === memberKey;
+                              })
+                              .reduce((sum, l) => sum + (parseFloat(l.dealValue) || 0), 0);
+                            const selfClosedVal = memberLeads
+                              .filter((l) => {
+                                const cs = (l.clientStatus || '').toLowerCase();
+                                const isWonLead = l.leadStatus === 'CLOSED_WON' || cs === 'closed';
+                                return isWonLead && getCanonicalBdmName(l.bdmName1).toLowerCase() === memberKey;
+                              })
+                              .reduce((sum, l) => sum + (parseFloat(l.dealValue) || 0), 0);
+                            const displaySelfFunnel = memberLeads.length > 0 ? selfFilledFunnel : (member.totalFunnel || 0);
+                            return (
+                              <>
+                                <span className="text-sm font-mono font-bold text-slate-900 block leading-tight">
+                                  ₹{Number(displaySelfFunnel).toLocaleString('en-IN')}
+                                </span>
+                                <span className="text-[9px] text-slate-400 uppercase font-medium">
+                                  Funnel Value
+                                </span>
+                                <span className="text-[10px] text-slate-700 block font-semibold mt-0.5">
+                                  Total Funnel: ₹{Number(member.totalFunnel || 0).toLocaleString('en-IN')}
+                                </span>
+                              </>
+                            );
+                          })()}
                         </div>
                       </div>
 
@@ -3640,12 +3670,38 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
                         </div>
 
                         <div className="text-right">
-                          <span className="text-sm font-mono font-bold text-slate-900 block leading-tight">
-                            ₹{Number(member.totalFunnel).toLocaleString('en-IN')}
-                          </span>
-                          <span className="text-[9px] text-slate-400 uppercase font-medium">
-                            Funnel Value
-                          </span>
+                          {(() => {
+                            const memberKey = (member.name || '').toLowerCase();
+                            const memberLeads = member.leads || [];
+                            const selfFilledFunnel = memberLeads
+                              .filter((l) => {
+                                const cs = (l.clientStatus || 'warm').toLowerCase();
+                                const isActiveLead = l.leadStatus !== 'CLOSED_WON' && l.leadStatus !== 'CLOSED_LOST' && cs !== 'closed' && cs !== 'lost';
+                                return isActiveLead && getCanonicalBdmName(l.bdmName1).toLowerCase() === memberKey;
+                              })
+                              .reduce((sum, l) => sum + (parseFloat(l.dealValue) || 0), 0);
+                            const selfClosedVal = memberLeads
+                              .filter((l) => {
+                                const cs = (l.clientStatus || '').toLowerCase();
+                                const isWonLead = l.leadStatus === 'CLOSED_WON' || cs === 'closed';
+                                return isWonLead && getCanonicalBdmName(l.bdmName1).toLowerCase() === memberKey;
+                              })
+                              .reduce((sum, l) => sum + (parseFloat(l.dealValue) || 0), 0);
+                            const displaySelfFunnel = memberLeads.length > 0 ? selfFilledFunnel : (member.totalFunnel || 0);
+                            return (
+                              <>
+                                <span className="text-sm font-mono font-bold text-slate-900 block leading-tight">
+                                  ₹{Number(displaySelfFunnel).toLocaleString('en-IN')}
+                                </span>
+                                <span className="text-[9px] text-slate-400 uppercase font-medium">
+                                  Funnel Value
+                                </span>
+                                <span className="text-[10px] text-slate-700 block font-semibold mt-0.5">
+                                  Total Funnel: ₹{Number(member.totalFunnel || 0).toLocaleString('en-IN')}
+                                </span>
+                              </>
+                            );
+                          })()}
                         </div>
                       </div>
 
@@ -3823,6 +3879,16 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
             >
               <Layers className="w-3.5 h-3.5" />
               <span>All Leads</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              disabled={exportCount === 0 || exportingCsv}
+              className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition disabled:opacity-50 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>{exportingCsv ? 'Exporting...' : `Export CSV (${exportCount})`}</span>
             </button>
           </div>
 
