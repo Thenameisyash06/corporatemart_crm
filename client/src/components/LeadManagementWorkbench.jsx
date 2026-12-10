@@ -1100,25 +1100,29 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
       const bo = backendOverviewMap[cleanNameLower] || Object.entries(backendOverviewMap).find(([k]) => k.includes(cleanNameLower) || cleanNameLower.includes(k))?.[1];
 
       // Use overall backend counts (includes both shared and self-close counts for the card summary)
+      const isWon = (l) => l.leadStatus === 'CLOSED_WON' || (l.clientStatus || '').toLowerCase().trim() === 'closed';
+      const isLost = (l) => l.leadStatus === 'CLOSED_LOST' || (l.clientStatus || '').toLowerCase().trim() === 'lost';
+      const isActive = (l) => !isWon(l) && !isLost(l);
+
       const activeLeads = bo?.activeLeads !== undefined
         ? bo.activeLeads
-        : mLeads.filter((l) => l.leadStatus !== 'CLOSED_WON' && l.leadStatus !== 'CLOSED_LOST').length;
+        : mLeads.filter(isActive).length;
 
       const hotCount = bo?.hotCount !== undefined
         ? bo.hotCount
-        : mLeads.filter((l) => (l.clientStatus || '').toLowerCase() === 'hot').length;
+        : mLeads.filter((l) => isActive(l) && (l.clientStatus || '').toLowerCase().trim() === 'hot').length;
 
       const warmCount = bo?.warmCount !== undefined
         ? bo.warmCount
-        : mLeads.filter((l) => (l.clientStatus || 'warm').toLowerCase() === 'warm').length;
+        : mLeads.filter((l) => isActive(l) && (l.clientStatus || 'warm').toLowerCase().trim() === 'warm').length;
 
       const lostCount = bo?.lostCount !== undefined
         ? bo.lostCount
-        : mLeads.filter((l) => (l.clientStatus || '').toLowerCase() === 'lost' || l.leadStatus === 'CLOSED_LOST').length;
+        : mLeads.filter(isLost).length;
 
       const closedCount = bo?.closedCount !== undefined
         ? bo.closedCount
-        : mLeads.filter((l) => l.leadStatus === 'CLOSED_WON' || (l.clientStatus || '').toLowerCase() === 'closed').length;
+        : mLeads.filter(isWon).length;
 
       const selfCloseCount = bo?.selfCloseCount !== undefined
         ? bo.selfCloseCount
@@ -1164,7 +1168,7 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
 
       const totalFunnel = bo?.totalFunnel !== undefined
         ? bo.totalFunnel
-        : mLeads.reduce((sum, l) => sum + (parseFloat(l.dealValue) || 0), 0);
+        : mLeads.filter(isActive).reduce((sum, l) => sum + (parseFloat(l.dealValue) || 0), 0);
 
       const totalLeads = mLeads.length > 0 ? mLeads.length : (bo?.totalLeads ?? 0);
 
@@ -1199,6 +1203,8 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
         lastFollowUp,
         nearestEdcLead,
         totalFunnel,
+        selfCloserFunnel: bo?.selfCloserFunnel,
+        selfClosedValue: bo?.selfClosedValue,
       };
     });
 
@@ -1590,10 +1596,10 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
             map[key].activeLeads++;
             map[key].totalFunnel += val;
           }
-          if (cs === 'hot') {
+          if (isActive && cs === 'hot') {
             map[key].hotCount++;
             map[key].hotValue += val;
-          } else if (cs === 'warm') {
+          } else if (isActive && cs === 'warm') {
             map[key].warmCount++;
             map[key].warmValue += val;
           } else if (isLost) {
@@ -2608,28 +2614,24 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
                           {(() => {
                             const memberKey = (member.name || '').toLowerCase();
                             const memberLeads = member.leads || [];
-                            const selfFilledFunnel = memberLeads
+                            const isSelfCloser = (l) => (l.closerStatus || '').toUpperCase().includes('SELF');
+                            const selfCloserFunnel = memberLeads
                               .filter((l) => {
                                 const cs = (l.clientStatus || 'warm').toLowerCase();
                                 const isActiveLead = l.leadStatus !== 'CLOSED_WON' && l.leadStatus !== 'CLOSED_LOST' && cs !== 'closed' && cs !== 'lost';
-                                return isActiveLead && getCanonicalBdmName(l.bdmName1).toLowerCase() === memberKey;
+                                return isActiveLead && getCanonicalBdmName(l.bdmName1).toLowerCase() === memberKey && isSelfCloser(l);
                               })
                               .reduce((sum, l) => sum + (parseFloat(l.dealValue) || 0), 0);
-                            const selfClosedVal = memberLeads
-                              .filter((l) => {
-                                const cs = (l.clientStatus || '').toLowerCase();
-                                const isWonLead = l.leadStatus === 'CLOSED_WON' || cs === 'closed';
-                                return isWonLead && getCanonicalBdmName(l.bdmName1).toLowerCase() === memberKey;
-                              })
-                              .reduce((sum, l) => sum + (parseFloat(l.dealValue) || 0), 0);
-                            const displaySelfFunnel = memberLeads.length > 0 ? selfFilledFunnel : (member.totalFunnel || 0);
+                            const displaySelfFunnel = member.selfCloserFunnel !== undefined
+                              ? member.selfCloserFunnel
+                              : (memberLeads.length > 0 ? selfCloserFunnel : 0);
                             return (
                               <>
                                 <span className="text-sm font-mono font-bold text-slate-900 block leading-tight">
                                   ₹{Number(displaySelfFunnel).toLocaleString('en-IN')}
                                 </span>
                                 <span className="text-[9px] text-slate-400 uppercase font-medium">
-                                  Funnel Value
+                                  Self Closer Funnel
                                 </span>
                                 <span className="text-[10px] text-slate-700 block font-semibold mt-0.5">
                                   Total Funnel: ₹{Number(member.totalFunnel || 0).toLocaleString('en-IN')}
@@ -3673,28 +3675,24 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
                           {(() => {
                             const memberKey = (member.name || '').toLowerCase();
                             const memberLeads = member.leads || [];
-                            const selfFilledFunnel = memberLeads
+                            const isSelfCloser = (l) => (l.closerStatus || '').toUpperCase().includes('SELF');
+                            const selfCloserFunnel = memberLeads
                               .filter((l) => {
                                 const cs = (l.clientStatus || 'warm').toLowerCase();
                                 const isActiveLead = l.leadStatus !== 'CLOSED_WON' && l.leadStatus !== 'CLOSED_LOST' && cs !== 'closed' && cs !== 'lost';
-                                return isActiveLead && getCanonicalBdmName(l.bdmName1).toLowerCase() === memberKey;
+                                return isActiveLead && getCanonicalBdmName(l.bdmName1).toLowerCase() === memberKey && isSelfCloser(l);
                               })
                               .reduce((sum, l) => sum + (parseFloat(l.dealValue) || 0), 0);
-                            const selfClosedVal = memberLeads
-                              .filter((l) => {
-                                const cs = (l.clientStatus || '').toLowerCase();
-                                const isWonLead = l.leadStatus === 'CLOSED_WON' || cs === 'closed';
-                                return isWonLead && getCanonicalBdmName(l.bdmName1).toLowerCase() === memberKey;
-                              })
-                              .reduce((sum, l) => sum + (parseFloat(l.dealValue) || 0), 0);
-                            const displaySelfFunnel = memberLeads.length > 0 ? selfFilledFunnel : (member.totalFunnel || 0);
+                            const displaySelfFunnel = member.selfCloserFunnel !== undefined
+                              ? member.selfCloserFunnel
+                              : (memberLeads.length > 0 ? selfCloserFunnel : 0);
                             return (
                               <>
                                 <span className="text-sm font-mono font-bold text-slate-900 block leading-tight">
                                   ₹{Number(displaySelfFunnel).toLocaleString('en-IN')}
                                 </span>
                                 <span className="text-[9px] text-slate-400 uppercase font-medium">
-                                  Funnel Value
+                                  Self Closer Funnel
                                 </span>
                                 <span className="text-[10px] text-slate-700 block font-semibold mt-0.5">
                                   Total Funnel: ₹{Number(member.totalFunnel || 0).toLocaleString('en-IN')}
