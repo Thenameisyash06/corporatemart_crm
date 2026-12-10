@@ -837,10 +837,39 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
     [currentUser, opsTeam, isManager]
   );
 
-  // Specialist's / Manager's personal assigned services
+  const isCurrentUserKinjal = Boolean(
+    !isManager &&
+    ((currentUser?.email || '').toLowerCase().trim() === 'kinjal.pandya@corporatemart.com' ||
+      (currentUser?.fullName || '').toLowerCase().includes('kinjal'))
+  );
+
+  // Specialist's / Manager's personal assigned services (plus Kinjal's completed Pitch Deck handovers)
   const myServices = useMemo(() => {
-    return (allServices || []).filter(isServiceAssignedToManager);
-  }, [allServices, isServiceAssignedToManager]);
+    const assigned = (allServices || []).filter(isServiceAssignedToManager);
+    if (!isCurrentUserKinjal) return assigned;
+
+    const assignedIds = new Set(assigned.map((s) => s.id));
+    const kinjalCompleted = (allServices || [])
+      .filter((s) => {
+        if (assignedIds.has(s.id)) return false;
+        const hasPitchNote = (s.notes || '').toLowerCase().includes('pitch deck is sent to client');
+        const hasUploadedPitch =
+          s.sectorId === 'PITCH_DECK' &&
+          (s.deal?.documents || []).some(
+            (doc) =>
+              doc.documentType === 'FINAL_DELIVERABLE_CERTIFICATE' &&
+              currentUser?.id &&
+              doc.uploadedByUserId === currentUser.id
+          );
+        return hasPitchNote || hasUploadedPitch;
+      })
+      .map((s) => ({
+        ...s,
+        isKinjalCompletedHandover: true,
+      }));
+
+    return [...assigned, ...kinjalCompleted];
+  }, [allServices, isServiceAssignedToManager, isCurrentUserKinjal, currentUser?.id]);
 
   // Deals containing only the Operations Manager's personal assigned services
   const managerPersonalDeals = useMemo(() => {
@@ -859,20 +888,24 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
     return allServices.filter((s) => !s.assignedOpsUserId);
   }, [allServices]);
 
+  const isMyServiceDone = (s) => Boolean(s?.status === 'COMPLETED' || s?.isKinjalCompletedHandover);
+
   // Filtered Services for Specialist Personal View
   const filteredMyServices = useMemo(() => {
     return myServices.filter((s) => {
       const statusUpper = (s.status || '').toUpperCase();
+      const isDone = isMyServiceDone(s);
 
-      // Only status === 'COMPLETED' is completed and cleared.
+      // Only status === 'COMPLETED' (or Kinjal's completed handover) is completed and cleared.
       // APPROVED is authority approved but not completed, so it remains active.
       if (selectedStatusFilter === 'ACTIVE') {
-        if (statusUpper === 'COMPLETED') return false;
+        if (isDone) return false;
       } else if (selectedStatusFilter === 'COMPLETED') {
-        if (statusUpper !== 'COMPLETED') return false;
+        if (!isDone) return false;
       } else if (selectedStatusFilter === 'NOT_STARTED') {
+        if (s.isKinjalCompletedHandover) return false;
         if (statusUpper !== 'PENDING' && statusUpper !== 'ASSIGNED' && statusUpper !== 'NOT_STARTED') return false;
-      } else if (selectedStatusFilter !== 'ALL' && statusUpper !== selectedStatusFilter.toUpperCase()) {
+      } else if (selectedStatusFilter !== 'ALL' && (s.isKinjalCompletedHandover || statusUpper !== selectedStatusFilter.toUpperCase())) {
         return false;
       }
 
@@ -917,7 +950,7 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
   }, [activeTask, deals, selectedDeal]);
 
   // Active Desk Service Milestone & Lock State
-  const isServiceLocked = activeTask?.status === 'COMPLETED';
+  const isServiceLocked = activeTask?.status === 'COMPLETED' || Boolean(activeTask?.isKinjalCompletedHandover);
   const currentMilestone = activeTask
     ? milestoneStatusMap[activeTask.id] || activeTask.status || 'PENDING'
     : 'PENDING';
@@ -1722,11 +1755,11 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                 My Active Filings
               </span>
               <div className="text-xl font-extrabold text-slate-900 mt-0.5">
-                {myServices.filter((s) => s.status !== 'COMPLETED').length}{' '}
+                {myServices.filter((s) => !isMyServiceDone(s)).length}{' '}
                 <span className="text-xs font-normal text-slate-500">pending tasks</span>
               </div>
               <div className="text-[11px] text-slate-500 mt-1">
-                Value: ₹{myServices.filter((s) => s.status !== 'COMPLETED').reduce((sum, s) => sum + Number(s.serviceFee || 0), 0).toLocaleString('en-IN')}
+                Value: ₹{myServices.filter((s) => !isMyServiceDone(s)).reduce((sum, s) => sum + Number(s.serviceFee || 0), 0).toLocaleString('en-IN')}
               </div>
             </div>
 
@@ -1741,7 +1774,7 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                 In Progress / Submitted
               </span>
               <div className="text-xl font-extrabold text-blue-600 mt-0.5">
-                {myServices.filter((s) => ['IN_PROGRESS', 'DRAFT_SHARED', 'GOVT_SUBMITTED', 'QUERY_RAISED', 'APPROVED'].includes(s.status)).length}
+                {myServices.filter((s) => !s.isKinjalCompletedHandover && ['IN_PROGRESS', 'DRAFT_SHARED', 'GOVT_SUBMITTED', 'QUERY_RAISED', 'APPROVED'].includes(s.status)).length}
               </div>
               <div className="text-[11px] text-blue-700/80 mt-1">
                 Under active compliance
@@ -1759,7 +1792,7 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                 Overdue / Urgent
               </span>
               <div className="text-xl font-extrabold text-rose-600 mt-0.5">
-                {myServices.filter((s) => s.isOverdue && s.status !== 'COMPLETED').length}
+                {myServices.filter((s) => s.isOverdue && !isMyServiceDone(s)).length}
               </div>
               <div className="text-[11px] text-rose-700/80 mt-1">
                 Immediate Action Required
@@ -1777,7 +1810,7 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                 Completed & Cleared
               </span>
               <div className="text-xl font-extrabold text-emerald-600 mt-0.5">
-                {myServices.filter((s) => s.status === 'COMPLETED').length}
+                {myServices.filter((s) => isMyServiceDone(s)).length}
               </div>
               <div className="text-[11px] text-emerald-700/80 mt-1">
                 Removed from workspace
