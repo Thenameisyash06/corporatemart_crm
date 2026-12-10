@@ -1070,11 +1070,14 @@ router.get('/', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, res
     const teamMembersOverview = Object.values(teamMembersMap).map((member) => {
       const mLeads = member.leads;
       const allMemberLeads = teamMemberAllLeadsMap[member.name] || mLeads;
-      const activeLeads = allMemberLeads.filter((l) => l.leadStatus !== 'CLOSED_WON' && l.leadStatus !== 'CLOSED_LOST').length;
-      const hotCount = allMemberLeads.filter((l) => (l.clientStatus || '').toLowerCase() === 'hot').length;
-      const warmCount = allMemberLeads.filter((l) => (l.clientStatus || 'warm').toLowerCase() === 'warm').length;
-      const lostCount = allMemberLeads.filter((l) => (l.clientStatus || '').toLowerCase() === 'lost' || l.leadStatus === 'CLOSED_LOST').length;
-      const closedCount = allMemberLeads.filter((l) => l.leadStatus === 'CLOSED_WON' || (l.clientStatus || '').toLowerCase() === 'closed').length;
+      const isWon = (l) => l.leadStatus === 'CLOSED_WON' || (l.clientStatus || '').toLowerCase().trim() === 'closed';
+      const isLost = (l) => l.leadStatus === 'CLOSED_LOST' || (l.clientStatus || '').toLowerCase().trim() === 'lost';
+      const isActive = (l) => !isWon(l) && !isLost(l);
+      const activeLeads = allMemberLeads.filter(isActive).length;
+      const hotCount = allMemberLeads.filter((l) => isActive(l) && (l.clientStatus || '').toLowerCase().trim() === 'hot').length;
+      const warmCount = allMemberLeads.filter((l) => isActive(l) && (l.clientStatus || 'warm').toLowerCase().trim() === 'warm').length;
+      const lostCount = allMemberLeads.filter(isLost).length;
+      const closedCount = allMemberLeads.filter(isWon).length;
       const selfCloseCount = allMemberLeads.filter((l) => (l.closerStatus || '').toUpperCase().includes('SELF')).length;
       const pendingFollowUpsCount = allMemberLeads.filter((l) => isLeadOverdueForCard(l)).length;
       const meetingLeads = mLeads.filter((l) => l.meetingDate || (l.meetingStatus && l.meetingStatus !== 'None'));
@@ -1108,7 +1111,15 @@ router.get('/', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, res
       const activeLeadsWithEdc = mLeads.filter((l) => l.expectedDateOfCloser && l.leadStatus !== 'CLOSED_WON' && l.leadStatus !== 'CLOSED_LOST');
       activeLeadsWithEdc.sort((a, b) => new Date(a.expectedDateOfCloser) - new Date(b.expectedDateOfCloser));
       const nearestEdcLead = activeLeadsWithEdc[0] || mLeads.find((l) => l.expectedDateOfCloser) || null;
-      const totalFunnel = allMemberLeads.reduce((sum, l) => sum + (parseFloat(l.dealValue) || 0), 0);
+      const memberKey = getCanonicalBdmName(member.name).toLowerCase();
+      const isSelfCloserLead = (l) => (l.closerStatus || '').toUpperCase().includes('SELF');
+      const totalFunnel = allMemberLeads.filter(isActive).reduce((sum, l) => sum + (parseFloat(l.dealValue) || 0), 0);
+      const selfCloserFunnel = allMemberLeads
+        .filter((l) => isActive(l) && getCanonicalBdmName(l.bdmName1).toLowerCase() === memberKey && isSelfCloserLead(l))
+        .reduce((sum, l) => sum + (parseFloat(l.dealValue) || 0), 0);
+      const selfClosedValue = allMemberLeads
+        .filter((l) => isWon(l) && getCanonicalBdmName(l.bdmName1).toLowerCase() === memberKey && isSelfCloserLead(l))
+        .reduce((sum, l) => sum + (parseFloat(l.dealValue) || 0), 0);
 
       return {
         name: member.name,
@@ -1126,6 +1137,8 @@ router.get('/', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, res
         lastFollowUp,
         nearestEdcLead,
         totalFunnel,
+        selfCloserFunnel,
+        selfClosedValue,
       };
     });
 
@@ -1183,8 +1196,8 @@ router.get('/', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, res
       }
     });
 
-    // 2. Distribute activeSummaryRows leads to BDMs and Leaders
-    activeSummaryRows.forEach((l) => {
+    // 2. Distribute summaryRows (full dataset across all months & statuses) to BDMs and Leaders
+    summaryRows.forEach((l) => {
       const bdm1 = getCanonicalBdmName(l.bdmName1);
       const bdm2 = getCanonicalBdmName(l.bdmName2);
       const ldr = getCanonicalBdmName(l.leaderName);
@@ -1226,20 +1239,31 @@ router.get('/', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, res
     // 3. Transform into rich card objects
     const todayStr = new Date().toISOString().split('T')[0];
     const allBdmPerformance = Object.values(allBdmMap).map((entry) => {
-      const mLeads = entry.leads.length > 0 ? entry.leads : (entry.teamLeads || []);
-      const activeLeads = mLeads.filter((l) => l.leadStatus !== 'CLOSED_WON' && l.leadStatus !== 'CLOSED_LOST').length;
-      const hotCount = mLeads.filter((l) => (l.clientStatus || '').toLowerCase() === 'hot').length;
-      const warmCount = mLeads.filter((l) => (l.clientStatus || 'warm').toLowerCase() === 'warm').length;
-      const lostCount = mLeads.filter((l) => (l.clientStatus || '').toLowerCase() === 'lost' || l.leadStatus === 'CLOSED_LOST').length;
-      const closedCount = mLeads.filter((l) => l.leadStatus === 'CLOSED_WON' || (l.clientStatus || '').toLowerCase() === 'closed').length;
+      const seenLeadIds = new Set();
+      const mLeads = [];
+      [...(entry.leads || []), ...(entry.teamLeads || [])].forEach((l) => {
+        if (!seenLeadIds.has(l.id)) {
+          seenLeadIds.add(l.id);
+          mLeads.push(l);
+        }
+      });
+      const isWonLead = (l) => l.leadStatus === 'CLOSED_WON' || (l.clientStatus || '').toLowerCase().trim() === 'closed';
+      const isLostLead = (l) => l.leadStatus === 'CLOSED_LOST' || (l.clientStatus || '').toLowerCase().trim() === 'lost';
+      const isActiveLead = (l) => !isWonLead(l) && !isLostLead(l);
 
-      const hotValue = mLeads.filter((l) => (l.clientStatus || '').toLowerCase() === 'hot')
+      const activeLeads = mLeads.filter(isActiveLead).length;
+      const hotCount = mLeads.filter((l) => isActiveLead(l) && (l.clientStatus || '').toLowerCase().trim() === 'hot').length;
+      const warmCount = mLeads.filter((l) => isActiveLead(l) && (l.clientStatus || 'warm').toLowerCase().trim() === 'warm').length;
+      const lostCount = mLeads.filter(isLostLead).length;
+      const closedCount = mLeads.filter(isWonLead).length;
+
+      const hotValue = mLeads.filter((l) => isActiveLead(l) && (l.clientStatus || '').toLowerCase().trim() === 'hot')
         .reduce((sum, l) => sum + (parseFloat(l.dealValue) || 0), 0);
-      const warmValue = mLeads.filter((l) => (l.clientStatus || 'warm').toLowerCase() === 'warm')
+      const warmValue = mLeads.filter((l) => isActiveLead(l) && (l.clientStatus || 'warm').toLowerCase().trim() === 'warm')
         .reduce((sum, l) => sum + (parseFloat(l.dealValue) || 0), 0);
-      const closedValue = mLeads.filter((l) => l.leadStatus === 'CLOSED_WON' || (l.clientStatus || '').toLowerCase() === 'closed')
+      const closedValue = mLeads.filter(isWonLead)
         .reduce((sum, l) => sum + (parseFloat(l.dealValue) || 0), 0);
-      const totalFunnel = mLeads.filter((l) => l.leadStatus !== 'CLOSED_WON' && l.leadStatus !== 'CLOSED_LOST')
+      const totalFunnel = mLeads.filter(isActiveLead)
         .reduce((sum, l) => sum + (parseFloat(l.dealValue) || 0), 0);
 
       const meetingLeads = mLeads.filter((l) => l.meetingDate || (l.meetingStatus && l.meetingStatus !== 'None'));

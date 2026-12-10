@@ -775,7 +775,7 @@ export function exportLmsBdmTrackerToCsv(bdmCards = [], filename = 'LMS_BDM_Perf
     { key: 'role', label: 'Role' },
     { key: 'leaderName', label: 'Team Leader' },
     { key: 'selfClosedValue', label: 'Self Closed Value (INR)' },
-    { key: 'selfFunnelValue', label: 'Funnel Value - Self Filled (INR)' },
+    { key: 'selfFunnelValue', label: 'Self Closer Funnel Value (INR)' },
     { key: 'totalFunnelValue', label: 'Total Funnel Value - All Leads (INR)' },
     { key: 'totalLeads', label: 'Total Leads' },
     { key: 'activeLeads', label: 'Active Leads' },
@@ -791,12 +791,17 @@ export function exportLmsBdmTrackerToCsv(bdmCards = [], filename = 'LMS_BDM_Perf
   ];
 
   const cleanBdmName = (raw) =>
-    String(raw || '').replace(/\s*\([^)]*\)/g, '').trim().toLowerCase();
+    String(raw || '')
+      .replace(/\s*\([^)]*\)/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+  const isSelfCloser = (l) => (l.closerStatus || '').toUpperCase().includes('SELF');
 
   const rows = (bdmCards || []).map((member) => {
     const memberKey = cleanBdmName(member.name);
     const memberLeads = member.leads || [];
-    const selfFilledFunnel =
+    const selfCloserFunnel =
       memberLeads.length > 0
         ? memberLeads
             .filter((l) => {
@@ -806,10 +811,10 @@ export function exportLmsBdmTrackerToCsv(bdmCards = [], filename = 'LMS_BDM_Perf
                 l.leadStatus !== 'CLOSED_LOST' &&
                 cs !== 'closed' &&
                 cs !== 'lost';
-              return isActiveLead && cleanBdmName(l.bdmName1) === memberKey;
+              return isActiveLead && cleanBdmName(l.bdmName1) === memberKey && isSelfCloser(l);
             })
             .reduce((sum, l) => sum + (parseFloat(l.dealValue) || 0), 0)
-        : Number(member.totalFunnel || 0);
+        : 0;
 
     const selfClosedVal =
       memberLeads.length > 0
@@ -817,17 +822,17 @@ export function exportLmsBdmTrackerToCsv(bdmCards = [], filename = 'LMS_BDM_Perf
             .filter((l) => {
               const cs = (l.clientStatus || '').toLowerCase();
               const isWonLead = l.leadStatus === 'CLOSED_WON' || cs === 'closed';
-              return isWonLead && cleanBdmName(l.bdmName1) === memberKey;
+              return isWonLead && cleanBdmName(l.bdmName1) === memberKey && isSelfCloser(l);
             })
             .reduce((sum, l) => sum + (parseFloat(l.dealValue) || 0), 0)
-        : Number(member.closedValue || 0);
+        : 0;
 
     return {
       name: member.name || '',
       role: member.isLeader ? 'Team Leader' : 'BDM Member',
       leaderName: member.leaderName || (member.isLeader ? member.name : 'Management'),
       selfClosedValue: Math.round(selfClosedVal),
-      selfFunnelValue: Math.round(selfFilledFunnel),
+      selfFunnelValue: Math.round(selfCloserFunnel),
       totalFunnelValue: Math.round(Number(member.totalFunnel || 0)),
       totalLeads: member.totalLeads || 0,
       activeLeads: member.activeLeads || 0,
