@@ -321,19 +321,24 @@ export default function App() {
     ? deals.filter((d) => d.bdmId === currentUser.id || d.coBdms?.some((b) => b.id === currentUser.id))
     : deals;
 
+  const matchesDateFilterValue = (rawDate) => {
+    if (!dealFilterDate && !dealFilterYear && !dealFilterMonth) return true;
+    if (!rawDate) return false;
+    const parsed = new Date(rawDate);
+    if (Number.isNaN(parsed.getTime())) return false;
+    const key = parsed.toLocaleDateString('en-CA');
+    if (dealFilterDate) return key === dealFilterDate;
+    if (dealFilterYear && key.slice(0, 4) !== dealFilterYear) return false;
+    if (dealFilterMonth && key.slice(5, 7) !== dealFilterMonth) return false;
+    return true;
+  };
+
   const dateFilteredBdmDeals = isBdmRole
     ? bdmPersonalDeals.filter((d) => {
         if (dealFilterDate || dealFilterYear || dealFilterMonth) {
-          const parsedDate = d.createdAt ? new Date(d.createdAt) : null;
-          const dealDateKey =
-            parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate.toLocaleDateString('en-CA') : '';
-          if (!dealDateKey) return false;
-          if (dealFilterDate) {
-            if (dealDateKey !== dealFilterDate) return false;
-          } else {
-            if (dealFilterYear && dealDateKey.slice(0, 4) !== dealFilterYear) return false;
-            if (dealFilterMonth && dealDateKey.slice(5, 7) !== dealFilterMonth) return false;
-          }
+          const dealMatches = matchesDateFilterValue(d.createdAt);
+          const paymentMatches = Array.isArray(d.payments) && d.payments.some((p) => matchesDateFilterValue(p.paymentDate || p.createdAt));
+          return dealMatches || paymentMatches;
         }
         return true;
       })
@@ -645,16 +650,17 @@ export default function App() {
                     let dealVerifiedCollected = 0;
                     if (Array.isArray(d.payments) && d.payments.length > 0) {
                       dealVerifiedCollected = d.payments
-                        .filter((p) => p.status === 'VERIFIED')
+                        .filter((p) => p.status === 'VERIFIED' && matchesDateFilterValue(p.paymentDate || p.createdAt))
                         .reduce((sum, p) => sum + Number(p.amount || 0), 0);
                     } else if (
-                      d.isAccountsVerified ||
-                      ![
-                        'STAGE_01_PAYMENT_RECEIVED',
-                        'STAGE_02_DOCUMENTS_COLLECTED',
-                        'STAGE_04_ACCOUNTS_VERIFICATION',
-                        'STAGE_04_ACCOUNTS_REJECTED',
-                      ].includes(d.stage)
+                      matchesDateFilterValue(d.createdAt) &&
+                      (d.isAccountsVerified ||
+                        ![
+                          'STAGE_01_PAYMENT_RECEIVED',
+                          'STAGE_02_DOCUMENTS_COLLECTED',
+                          'STAGE_04_ACCOUNTS_VERIFICATION',
+                          'STAGE_04_ACCOUNTS_REJECTED',
+                        ].includes(d.stage))
                     ) {
                       dealVerifiedCollected = Number(d.amountReceived || 0);
                     }
@@ -664,7 +670,9 @@ export default function App() {
                         ? 1
                         : 1.18;
 
-                    const baseTotalRevenue = Number(d.totalAmount || 0) / gstDivisor;
+                    const baseTotalRevenue = matchesDateFilterValue(d.createdAt)
+                      ? Number(d.totalAmount || 0) / gstDivisor
+                      : 0;
                     const baseVerifiedCollected = dealVerifiedCollected / gstDivisor;
 
                     acc.totalDealValue += baseTotalRevenue * splitFactor;
