@@ -2911,4 +2911,106 @@ router.post('/test-email', authenticateToken, async (req, res) => {
   }
 });
 
+/**
+ * PATCH /api/deals/:id/count-in-last-month
+ * Admin-only: Move a deal and all its connected payments/services/achievements into a chosen date in last month.
+ */
+router.patch('/:id/count-in-last-month', authenticateToken, requireRoles('ADMIN'), async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { targetDate } = req.body || {};
+
+    if (!targetDate || !/^\d{4}-\d{2}-\d{2}$/.test(String(targetDate).trim())) {
+      return res.status(400).json({ error: 'A valid targetDate (YYYY-MM-DD) in last month is required.' });
+    }
+
+    const cleanDate = String(targetDate).trim();
+    // Validate strictly within last month (Asia/Kolkata calendar)
+    const nowIstStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    const [curY, curM] = nowIstStr.split('-').map(Number);
+    const prevM = curM === 1 ? 12 : curM - 1;
+    const prevY = curM === 1 ? curY - 1 : curY;
+    const lastDayOfPrevMonth = new Date(Date.UTC(prevY, prevM, 0)).getUTCDate();
+    const minStr = `${prevY}-${String(prevM).padStart(2, '0')}-01`;
+    const maxStr = `${prevY}-${String(prevM).padStart(2, '0')}-${String(lastDayOfPrevMonth).padStart(2, '0')}`;
+
+    if (cleanDate < minStr || cleanDate > maxStr) {
+      return res.status(400).json({
+        error: `Selected date must be within last month (${minStr} to ${maxStr}).`,
+      });
+    }
+
+    const existing = await prisma.deal.findUnique({ where: { id } });
+    if (!existing) {
+      return res.status(404).json({ error: 'Deal not found.' });
+    }
+
+    // Noon IST so the calendar date is identical in both IST and UTC
+    const targetDt = new Date(`${cleanDate}T12:00:00+05:30`);
+
+    const dealUpdateData = { createdAt: targetDt };
+    const timestampFields = [
+      'bdmHandoverAt',
+      'accountsVerifiedAt',
+      'legalVerifiedAt',
+      'operationsStartedAt',
+      'serviceCompletedAt',
+      'finalDocsDeliveredAt',
+      'rmHandoverAt',
+      'closedAt',
+    ];
+    timestampFields.forEach((field) => {
+      if (existing[field]) {
+        dealUpdateData[field] = targetDt;
+      }
+    });
+
+    const updatedDeal = await prisma.$transaction(async (tx) => {
+      const updated = await tx.deal.update({
+        where: { id },
+        data: dealUpdateData,
+      });
+
+      await tx.payment.updateMany({
+        where: { dealId: id },
+        data: { paymentDate: targetDt, createdAt: targetDt },
+      });
+
+      await tx.payment.updateMany({
+        where: { dealId: id, verifiedAt: { not: null } },
+        data: { verifiedAt: targetDt },
+      });
+
+      await tx.dealService.updateMany({
+        where: { dealId: id },
+        data: { createdAt: targetDt },
+      });
+
+      await tx.dealService.updateMany({
+        where: { dealId: id, completedAt: { not: null } },
+        data: { completedAt: targetDt },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          dealId: id,
+          userId: req.user.id,
+          action: 'COUNT_IN_LAST_MONTH',
+          remarks: `Admin ${req.user.fullName} moved deal #${existing.dealCode} and connected payments/services/achievements to ${cleanDate} (last month).`,
+        },
+      });
+
+      return updated;
+    });
+
+    return res.json({
+      message: `Deal #${existing.dealCode} and all connected payments/achievements moved to ${cleanDate}.`,
+      deal: updatedDeal,
+    });
+  } catch (err) {
+    console.error('Count in last month failed:', err);
+    return res.status(500).json({ error: err.message || 'Failed to move deal to last month.' });
+  }
+});
+
 module.exports = router;

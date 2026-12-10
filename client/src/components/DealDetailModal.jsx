@@ -25,6 +25,7 @@ import {
   Plus,
   UploadCloud,
   AlertCircle,
+  Calendar,
 } from 'lucide-react';
 import api from '../lib/api';
 import { uploadDealDocument } from '../lib/upload';
@@ -72,6 +73,44 @@ export default function DealDetailModal({ dealId, isOpen, onClose, currentUser, 
   const [emailModalOpen, setEmailModalOpen] = useState(false);
   const [emailForm, setEmailForm] = useState({ subject: '', message: '', documentIds: [] });
   const [sendingEmail, setSendingEmail] = useState(false);
+
+  // Count in Last Month Calendar & Confirmation State
+  const [lastMonthCalendarOpen, setLastMonthCalendarOpen] = useState(false);
+  const [selectedLastMonthDate, setSelectedLastMonthDate] = useState('');
+  const [lastMonthConfirmOpen, setLastMonthConfirmOpen] = useState(false);
+  const [movingToLastMonth, setMovingToLastMonth] = useState(false);
+
+  const lastMonthMeta = (() => {
+    const now = new Date();
+    const curY = now.getFullYear();
+    const curM = now.getMonth() + 1;
+    const prevM = curM === 1 ? 12 : curM - 1;
+    const prevY = curM === 1 ? curY - 1 : curY;
+    const daysInMonth = new Date(prevY, prevM, 0).getDate();
+    const firstDayOfWeek = new Date(prevY, prevM - 1, 1).getDay();
+    const label = new Date(prevY, prevM - 1, 1).toLocaleString('en-IN', { month: 'long', year: 'numeric' });
+    return { year: prevY, month: prevM, daysInMonth, firstDayOfWeek, label };
+  })();
+
+  const handleConfirmMoveToLastMonth = async () => {
+    if (!selectedLastMonthDate || !deal?.id) return;
+    try {
+      setMovingToLastMonth(true);
+      await api.patch(`/deals/${deal.id}/count-in-last-month`, {
+        targetDate: selectedLastMonthDate,
+      });
+      toast.success(`Deal #${deal.dealCode} and all connected achievements moved to ${selectedLastMonthDate}.`);
+      setLastMonthConfirmOpen(false);
+      setLastMonthCalendarOpen(false);
+      setSelectedLastMonthDate('');
+      await fetchDeal();
+      if (onRefreshParent) onRefreshParent();
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed to move deal to last month.');
+    } finally {
+      setMovingToLastMonth(false);
+    }
+  };
 
   // Vault document upload state
   const [uploadDocFile, setUploadDocFile] = useState(null);
@@ -392,6 +431,24 @@ export default function DealDetailModal({ dealId, isOpen, onClose, currentUser, 
             <span className={`text-xs px-3 py-1 rounded-full border font-semibold ${STAGE_CONFIG[deal.stage]?.color}`}>
               {STAGE_CONFIG[deal.stage]?.label}
             </span>
+
+            {/* Count in Last Month Button (Admin only) */}
+            {currentUser?.role === 'ADMIN' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedLastMonthDate('');
+                  setLastMonthConfirmOpen(false);
+                  setLastMonthCalendarOpen(true);
+                }}
+                disabled={actionLoading || deletingDeal || movingToLastMonth}
+                className="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition shadow-2xs cursor-pointer"
+                title={`Move deal and its BDM achievement into ${lastMonthMeta.label}`}
+              >
+                <Calendar className="w-3.5 h-3.5 text-indigo-600" />
+                <span>Count in Last Month</span>
+              </button>
+            )}
 
             {/* Delete Deal Button */}
             {(currentUser?.role === 'ADMIN' || currentUser?.role === 'BDM' || currentUser?.id === deal.bdmId) && (
@@ -1699,6 +1756,140 @@ export default function DealDetailModal({ dealId, isOpen, onClose, currentUser, 
                     <Send className="w-3.5 h-3.5" />
                     <span>Send Notification</span>
                   </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Last Month Calendar Picker Modal */}
+      {lastMonthCalendarOpen && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+          <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-sm p-5 shadow-2xl">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                  <Calendar className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">Count in Last Month</h3>
+                  <p className="text-[11px] text-slate-500">Select a date in {lastMonthMeta.label}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLastMonthCalendarOpen(false)}
+                className="text-slate-400 hover:text-slate-700 p-1 rounded-lg hover:bg-slate-100 transition cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="mt-4">
+              <div className="text-center text-xs font-bold text-slate-800 mb-3 bg-slate-50 py-1.5 rounded-lg border border-slate-200">
+                {lastMonthMeta.label}
+              </div>
+              <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-slate-400 uppercase mb-1.5">
+                {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
+                  <div key={d} className="py-1">{d}</div>
+                ))}
+              </div>
+              <div className="grid grid-cols-7 gap-1">
+                {Array.from({ length: lastMonthMeta.firstDayOfWeek }).map((_, idx) => (
+                  <div key={`empty-${idx}`} className="h-9" />
+                ))}
+                {Array.from({ length: lastMonthMeta.daysInMonth }).map((_, idx) => {
+                  const day = idx + 1;
+                  const dateStr = `${lastMonthMeta.year}-${String(lastMonthMeta.month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                  const isSelected = selectedLastMonthDate === dateStr;
+                  return (
+                    <button
+                      key={dateStr}
+                      type="button"
+                      onClick={() => setSelectedLastMonthDate(dateStr)}
+                      className={`h-9 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                        isSelected
+                          ? 'bg-indigo-600 text-white shadow-sm ring-2 ring-indigo-300'
+                          : 'bg-slate-50 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border border-slate-200/70'
+                      }`}
+                    >
+                      {day}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5 mt-5 pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setLastMonthCalendarOpen(false)}
+                className="flex-1 py-2 px-3 border border-slate-300 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-semibold transition cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!selectedLastMonthDate}
+                onClick={() => setLastMonthConfirmOpen(true)}
+                className="flex-1 py-2 px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shadow-sm"
+              >
+                Confirm Date
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Mis-touch Prevention Confirmation Popup */}
+      {lastMonthConfirmOpen && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm">
+          <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-sm p-5 shadow-2xl">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">Are you sure?</h3>
+                <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                  You are about to move deal <strong className="text-slate-900">#{deal.dealCode}</strong> ({deal.client?.companyName}) to{' '}
+                  <strong className="text-indigo-700">
+                    {new Date(`${selectedLastMonthDate}T12:00:00`).toLocaleDateString('en-IN', {
+                      day: '2-digit',
+                      month: 'short',
+                      year: 'numeric',
+                    })}
+                  </strong>.
+                </p>
+                <p className="text-[11px] text-slate-500 mt-1.5 leading-relaxed">
+                  All connected payments, BDM achievements, and workflow timestamps for this deal will be counted in {lastMonthMeta.label}.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5 mt-5 pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                disabled={movingToLastMonth}
+                onClick={() => setLastMonthConfirmOpen(false)}
+                className="flex-1 py-2 px-3 border border-slate-300 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-semibold transition cursor-pointer"
+              >
+                No, Go Back
+              </button>
+              <button
+                type="button"
+                disabled={movingToLastMonth}
+                onClick={handleConfirmMoveToLastMonth}
+                className="flex-1 py-2 px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold transition disabled:opacity-50 flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+              >
+                {movingToLastMonth ? (
+                  <>
+                    <Clock className="w-3.5 h-3.5 animate-spin" />
+                    <span>Moving...</span>
+                  </>
+                ) : (
+                  <span>Yes, Confirm Move</span>
                 )}
               </button>
             </div>
