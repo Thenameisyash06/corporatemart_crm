@@ -665,6 +665,8 @@ router.get('/', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, res
       overdueEdcCount: 0,
       pendingFollowupsCount: 0,
       myPendingFollowupsCount: 0,
+      activePendingFollowupsCount: 0,
+      myActivePendingFollowupsCount: 0,
       totalEstimatedValue: 0,
       activeFunnelValue: 0,
       hotFunnelValue: 0,
@@ -717,6 +719,31 @@ router.get('/', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, res
     let myDirectFunnel = 0;
     let myDirectHot = 0;
     let myDirectWarm = 0;
+    let myDirectHotCount = 0;
+    let myDirectWarmCount = 0;
+    let myDirectLostCount = 0;
+    let myDirectMeetingCount = 0;
+    let mySharedTeamCount = 0;
+    const isCustomYearMonth = /^\d{4}-\d{2}$/.test(monthFilter || '');
+    const isClosedStageFilter =
+      (leadStatus && ['CLOSED_WON', 'CLOSED_LOST'].includes(leadStatus.trim().toUpperCase())) ||
+      (clientStatus && ['lost', 'closed'].includes(clientStatus.trim().toLowerCase()));
+    const showClosedLeads = monthFilter === 'ALL' || isClosedStageFilter;
+
+    const matchesMonthFilterForLead = (l, overdueFlag) => {
+      if (loggedDateStr || monthFilter === 'ALL') return true;
+      if (monthFilter === 'PENDING_FOLLOWUPS') return overdueFlag;
+      const effDate = l.nextFollowUpDate
+        ? new Date(l.nextFollowUpDate)
+        : (l.meetingDate ? new Date(l.meetingDate) : new Date(l.createdAt));
+      if (isCustomYearMonth) {
+        const effDateIstMonth = new Date(effDate.getTime() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 7);
+        return effDateIstMonth === monthFilter;
+      }
+      const isThisM = effDate >= startOfThisMonth && effDate <= endOfThisMonth;
+      const isNextM = effDate >= startOfNextMonth && effDate <= endOfNextMonth;
+      return targetMonth === 'NEXT_MONTH' ? isNextM : isThisM;
+    };
     const teamMembersMap = {};
     const activeSummaryRows = [];
 
@@ -778,7 +805,7 @@ router.get('/', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, res
       // Monthly categorization (This Month vs Next Month)
       const effDate = l.nextFollowUpDate
         ? new Date(l.nextFollowUpDate)
-        : (l.meetingDate ? new Date(l.meetingDate) : (l.expectedDateOfCloser ? new Date(l.expectedDateOfCloser) : new Date(l.createdAt)));
+        : (l.meetingDate ? new Date(l.meetingDate) : new Date(l.createdAt));
       const isThisMonth = effDate >= startOfThisMonth && effDate <= endOfThisMonth;
       const isNextMonth = effDate >= startOfNextMonth && effDate <= endOfNextMonth;
 
@@ -804,12 +831,7 @@ router.get('/', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, res
       }
 
       // Check if lead matches the active month tab view (bypassed when filtering by specific loggedDate or monthFilter=ALL)
-      const matchesActiveMonth =
-        loggedDateStr || monthFilter === 'ALL'
-          ? true
-          : (monthFilter === 'PENDING_FOLLOWUPS'
-            ? isOverdue
-            : (targetMonth === 'NEXT_MONTH' ? isNextMonth : isThisMonth));
+      const matchesActiveMonth = matchesMonthFilterForLead(l, isOverdue);
 
       // Check if lead matches table-level search and dropdown filters
       let matchesTableFilter = true;
@@ -862,10 +884,6 @@ router.get('/', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, res
           matchesTableFilter = false;
         }
       }
-      const isClosedStageFilter =
-        (leadStatus && ['CLOSED_WON', 'CLOSED_LOST'].includes(leadStatus.trim().toUpperCase())) ||
-        (clientStatus && ['lost', 'closed'].includes(clientStatus.trim().toLowerCase()));
-      const showClosedLeads = monthFilter === 'ALL' || isClosedStageFilter;
       if (!showClosedLeads) {
         const ls = (l.leadStatus || '').toUpperCase();
         const cs = (l.clientStatus || '').toLowerCase().trim();
@@ -974,17 +992,35 @@ router.get('/', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, res
           }
         }
 
+        if (isOverdue) {
+          analytics.activePendingFollowupsCount++;
+        }
+
         if (isCountedInMyFunnel) {
           myDirectCount++;
           myDirectFunnel += val;
-          if (rawCs === 'hot') myDirectHot += val;
-          else if (rawCs === 'warm') myDirectWarm += val;
+          if (isOverdue) {
+            analytics.myActivePendingFollowupsCount++;
+          }
+          if (['Google/Team Meet', 'Conference Call', 'Physical Meeting'].includes(l.meetingStatus)) {
+            myDirectMeetingCount++;
+          }
+          if (rawCs === 'hot') {
+            myDirectHot += val;
+            myDirectHotCount++;
+          } else if (rawCs === 'warm') {
+            myDirectWarm += val;
+            myDirectWarmCount++;
+          } else if (rawCs === 'lost') {
+            myDirectLostCount++;
+          }
         }
       }
 
       const isSharedWithMeAsLeader = !isOwnLead && isTeamLeadUnderMe;
 
-      if (isSharedWithMeAsLeader) {
+      if (isSharedWithMeAsLeader && matchesActiveMonth && matchesTableFilter) {
+        mySharedTeamCount++;
         let memberName = (l.bdmName1 || '').trim();
         if (!memberName || memberName.toLowerCase() === leaderKey || memberName === '-- None (Single BDM) --') {
           memberName = (l.bdmName2 || '').trim();
@@ -1005,6 +1041,11 @@ router.get('/', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, res
     analytics.myDirectHot = myDirectHot;
     analytics.myDirectWarm = myDirectWarm;
     analytics.myDirectCount = myDirectCount;
+    analytics.myDirectHotCount = myDirectHotCount;
+    analytics.myDirectWarmCount = myDirectWarmCount;
+    analytics.myDirectLostCount = myDirectLostCount;
+    analytics.myDirectMeetingCount = myDirectMeetingCount;
+    analytics.mySharedTeamCount = mySharedTeamCount;
 
     // 2. Fetch paginated lead slice strictly for active month
     const total = activeSummaryRows.length;
@@ -1043,13 +1084,21 @@ router.get('/', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, res
       const lowerTeamNames = myTeamMemberNames.map((n) => n.toLowerCase().trim()).filter(Boolean);
       const placeholders = lowerTeamNames.map((_, i) => `$${i + 1}`).join(', ');
       const allMemberLeadsRaw = lowerTeamNames.length > 0 ? await prisma.$queryRawUnsafe(
-        `SELECT "id", "bdmName1", "bdmName2", "clientStatus", "leadStatus", "closerStatus", "dealValue", "followUps", "nextFollowUpDate", "meetingDate"
+        `SELECT "id", "bdmName1", "bdmName2", "clientStatus", "leadStatus", "closerStatus", "dealValue", "followUps", "nextFollowUpDate", "meetingDate", "createdAt"
          FROM "leads"
          WHERE LOWER(TRIM("bdmName1")) IN (${placeholders}) OR LOWER(TRIM("bdmName2")) IN (${placeholders})`,
         ...lowerTeamNames
       ) : [];
       const leaderLower = (targetLeader || '').toLowerCase().trim();
       allMemberLeadsRaw.forEach((ml) => {
+        const { isOverdue: mlOverdue } = getLeadOverdueStatus(ml);
+        if (!matchesMonthFilterForLead(ml, mlOverdue)) return;
+        if (loggedDateStr && toIstDateStr(ml.createdAt) !== loggedDateStr) return;
+        if (!showClosedLeads) {
+          const ls = (ml.leadStatus || '').toUpperCase();
+          const cs = (ml.clientStatus || '').toLowerCase().trim();
+          if (ls === 'CLOSED_WON' || ls === 'CLOSED_LOST' || cs === 'lost' || cs === 'closed') return;
+        }
         let mName = (ml.bdmName1 || '').trim();
         if (!mName || mName.toLowerCase() === leaderLower || mName === '-- None (Single BDM) --') {
           mName = (ml.bdmName2 || '').trim();
@@ -1196,8 +1245,8 @@ router.get('/', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, res
       }
     });
 
-    // 2. Distribute summaryRows (full dataset across all months & statuses) to BDMs and Leaders
-    summaryRows.forEach((l) => {
+    // 2. Distribute activeSummaryRows (filtered by active month / pending follow-ups & table filters) to BDMs and Leaders
+    activeSummaryRows.forEach((l) => {
       const bdm1 = getCanonicalBdmName(l.bdmName1);
       const bdm2 = getCanonicalBdmName(l.bdmName2);
       const ldr = getCanonicalBdmName(l.leaderName);

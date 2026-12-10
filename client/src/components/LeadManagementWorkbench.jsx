@@ -682,7 +682,8 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
   const [selectedStageFilter, setSelectedStageFilter] = useState('ALL');
   const [selectedTeamMemberFilter, setSelectedTeamMemberFilter] = useState('ALL');
   const [pendingFollowUpFilter, setPendingFollowUpFilter] = useState(false);
-  const [selectedMonthFilter, setSelectedMonthFilter] = useState('THIS_MONTH'); // 'THIS_MONTH' | 'NEXT_MONTH' | 'PENDING_FOLLOWUPS'
+  const currentIstYearMonth = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }).slice(0, 7);
+  const [selectedMonthFilter, setSelectedMonthFilter] = useState(currentIstYearMonth); // 'YYYY-MM' | 'PENDING_FOLLOWUPS' | 'ALL'
 
   // Admin Cockpit Sorting & Overdue Filter Controls
   const [adminCockpitSort, setAdminCockpitSort] = useState('DEFAULT'); // 'DEFAULT' | 'OVERDUE_DESC' | 'OVERDUE_ASC' | 'FUNNEL_DESC'
@@ -729,7 +730,7 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
 
   // Compute month badge for lead row
   const getLeadMonthBadge = useCallback((lead) => {
-    const targetDateStr = lead.nextFollowUpDate || lead.meetingDate || lead.expectedDateOfCloser || lead.createdAt;
+    const targetDateStr = lead.nextFollowUpDate || lead.meetingDate || lead.createdAt;
     if (!targetDateStr) return null;
     const parts = String(targetDateStr).split('T')[0].split('-');
     if (parts.length < 2) return null;
@@ -966,24 +967,27 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
     };
   }, [leads, isAdmin, loggedInBdmName, effectiveLeaderName, matchedLeaderName, isLeader, currentUser, analytics]);
 
-  // BDM's Personal Deal Funnel Value (calculated STRICTLY on own direct leads, excluding team member leads)
+  // BDM's Personal Deal Funnel Value (calculated across ALL matching leads via backend analytics, not just 10-per-page slice)
   const bdmPersonalFunnel = useMemo(() => {
+    if (analytics?.myDirectFunnel !== undefined) return analytics.myDirectFunnel;
     return ownDirectLeads.reduce((sum, l) => sum + (parseFloat(l.dealValue) || 0), 0);
-  }, [ownDirectLeads]);
+  }, [analytics?.myDirectFunnel, ownDirectLeads]);
 
   const bdmHotFunnel = useMemo(() => {
+    if (analytics?.myDirectHot !== undefined) return analytics.myDirectHot;
     return ownDirectLeads
       .filter((l) => (l.clientStatus || '').toLowerCase() === 'hot')
       .reduce((sum, l) => sum + (parseFloat(l.dealValue) || 0), 0);
-  }, [ownDirectLeads]);
+  }, [analytics?.myDirectHot, ownDirectLeads]);
 
   const bdmWarmFunnel = useMemo(() => {
+    if (analytics?.myDirectWarm !== undefined) return analytics.myDirectWarm;
     return ownDirectLeads
       .filter((l) => (l.clientStatus || 'warm').toLowerCase() === 'warm')
       .reduce((sum, l) => sum + (parseFloat(l.dealValue) || 0), 0);
-  }, [ownDirectLeads]);
+  }, [analytics?.myDirectWarm, ownDirectLeads]);
 
-  // Personal This Month & Next Month Metrics (Strictly based on own direct leads for BDM/Leader)
+  // Personal This Month & Next Month Metrics (across ALL matching leads via backend analytics)
   const myThisMonthLeads = useMemo(() => {
     return ownDirectLeads.filter((l) => {
       const badge = getLeadMonthBadge(l);
@@ -991,10 +995,11 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
     });
   }, [ownDirectLeads, getLeadMonthBadge]);
 
-  const myThisMonthCount = myThisMonthLeads.length;
+  const myThisMonthCount = analytics?.myThisMonthCount !== undefined ? analytics.myThisMonthCount : myThisMonthLeads.length;
   const myThisMonthFunnel = useMemo(() => {
+    if (analytics?.myThisMonthFunnel !== undefined) return analytics.myThisMonthFunnel;
     return myThisMonthLeads.reduce((sum, l) => sum + (parseFloat(l.dealValue) || 0), 0);
-  }, [myThisMonthLeads]);
+  }, [analytics?.myThisMonthFunnel, myThisMonthLeads]);
 
   const myNextMonthLeads = useMemo(() => {
     return ownDirectLeads.filter((l) => {
@@ -1003,22 +1008,23 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
     });
   }, [ownDirectLeads, getLeadMonthBadge]);
 
-  const myNextMonthCount = myNextMonthLeads.length;
+  const myNextMonthCount = analytics?.myNextMonthCount !== undefined ? analytics.myNextMonthCount : myNextMonthLeads.length;
   const myNextMonthFunnel = useMemo(() => {
+    if (analytics?.myNextMonthFunnel !== undefined) return analytics.myNextMonthFunnel;
     return myNextMonthLeads.reduce((sum, l) => sum + (parseFloat(l.dealValue) || 0), 0);
-  }, [myNextMonthLeads]);
+  }, [analytics?.myNextMonthFunnel, myNextMonthLeads]);
 
   // Hot, Warm and Active Leads counts (Active = Sum of Hot + Warm clients)
   const hotClientsCount = useMemo(() => {
-    return isAdmin
-      ? (analytics?.byClientStatus?.Hot ?? 0)
-      : ownDirectLeads.filter((l) => (l.clientStatus || '').toLowerCase() === 'hot').length;
+    if (isAdmin) return analytics?.byClientStatus?.Hot ?? 0;
+    if (analytics?.myDirectHotCount !== undefined) return analytics.myDirectHotCount;
+    return ownDirectLeads.filter((l) => (l.clientStatus || '').toLowerCase() === 'hot').length;
   }, [isAdmin, analytics, ownDirectLeads]);
 
   const warmClientsCount = useMemo(() => {
-    return isAdmin
-      ? (analytics?.byClientStatus?.Warm ?? 0)
-      : ownDirectLeads.filter((l) => (l.clientStatus || 'warm').toLowerCase() === 'warm').length;
+    if (isAdmin) return analytics?.byClientStatus?.Warm ?? 0;
+    if (analytics?.myDirectWarmCount !== undefined) return analytics.myDirectWarmCount;
+    return ownDirectLeads.filter((l) => (l.clientStatus || 'warm').toLowerCase() === 'warm').length;
   }, [isAdmin, analytics, ownDirectLeads]);
 
   const activeLeadsCount = hotClientsCount + warmClientsCount;
@@ -1260,6 +1266,14 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
       list = list.filter((l) => {
         const badge = getLeadMonthBadge(l);
         return badge?.icon === '🚀';
+      });
+    } else if (/^\d{4}-\d{2}$/.test(selectedMonthFilter || '')) {
+      list = list.filter((l) => {
+        const effRaw = l.nextFollowUpDate || l.meetingDate || l.createdAt;
+        if (!effRaw) return false;
+        const d = new Date(effRaw);
+        if (isNaN(d.getTime())) return false;
+        return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }).slice(0, 7) === selectedMonthFilter;
       });
     } else if (selectedMonthFilter === 'ALL') {
       // Show all leads across all months (including past-month & CLOSED_WON leads)
@@ -2230,9 +2244,9 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
                 <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-200 border border-indigo-400/30">
                   {activeLeadsCount} Leads
                 </span>
-                {!isAdmin && sharedTeamLeads.length > 0 && (
+                {!isAdmin && (analytics?.mySharedTeamCount ?? sharedTeamLeads.length) > 0 && (
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-200 border border-purple-400/30" title="Team member leads shared with you for collaboration">
-                    +{sharedTeamLeads.length} Team
+                    +{analytics?.mySharedTeamCount ?? sharedTeamLeads.length} Team
                   </span>
                 )}
               </div>
@@ -2299,7 +2313,9 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
               <span>❄️</span> Lost Clients
             </span>
             <div className="text-xl font-extrabold text-slate-700 mt-0.5">
-              {ownDirectLeads.filter((l) => (l.clientStatus || '').toLowerCase() === 'lost').length}
+              {analytics?.myDirectLostCount !== undefined
+                ? analytics.myDirectLostCount
+                : ownDirectLeads.filter((l) => (l.clientStatus || '').toLowerCase() === 'lost').length}
             </div>
             <div className="text-[11px] text-slate-500 mt-1">
               Dropped
@@ -2312,9 +2328,11 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
               Meetings Scheduled
             </span>
             <div className="text-xl font-extrabold text-blue-600 mt-0.5">
-              {ownDirectLeads.filter((l) =>
-                ['Google/Team Meet', 'Conference Call', 'Physical Meeting'].includes(l.meetingStatus)
-              ).length}
+              {analytics?.myDirectMeetingCount !== undefined
+                ? analytics.myDirectMeetingCount
+                : ownDirectLeads.filter((l) =>
+                    ['Google/Team Meet', 'Conference Call', 'Physical Meeting'].includes(l.meetingStatus)
+                  ).length}
             </div>
             <div className="text-[11px] text-slate-500 mt-1 truncate">
               Physical / Meets
@@ -2323,8 +2341,14 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
 
           {/* Pending Follow-ups */}
           <div
-            onClick={() => setPendingFollowUpFilter((prev) => !prev)}
-            className={`p-3.5 rounded-xl border shadow-xs transition cursor-pointer ${pendingFollowUpFilter
+            onClick={() => {
+              const nextFilter = selectedMonthFilter === 'PENDING_FOLLOWUPS' ? currentIstYearMonth : 'PENDING_FOLLOWUPS';
+              setPendingFollowUpFilter(false);
+              setSelectedMonthFilter(nextFilter);
+              setPage(1);
+              fetchLeads(1, limit, nextFilter);
+            }}
+            className={`p-3.5 rounded-xl border shadow-xs transition cursor-pointer ${selectedMonthFilter === 'PENDING_FOLLOWUPS' || pendingFollowUpFilter
               ? 'bg-rose-100/80 border-rose-400 ring-2 ring-rose-400'
               : 'bg-white hover:bg-rose-50/50 border-slate-200 hover:border-rose-300'
               }`}
@@ -2334,12 +2358,14 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
               <span className="text-[10px] font-bold text-rose-700 uppercase tracking-wider block">
                 Pending Follow-ups
               </span>
-              {pendingFollowUpFilter && (
+              {(selectedMonthFilter === 'PENDING_FOLLOWUPS' || pendingFollowUpFilter) && (
                 <span className="text-[9px] bg-rose-600 text-white px-1.5 py-0.2 rounded font-extrabold">Active</span>
               )}
             </div>
             <div className="text-xl font-extrabold text-red-600 mt-0.5">
-              {displayPendingFollowupsCount}
+              {analytics?.myActivePendingFollowupsCount !== undefined
+                ? analytics.myActivePendingFollowupsCount
+                : displayPendingFollowupsCount}
             </div>
             <div className="text-[11px] text-rose-600/80 mt-1">
               Follow-up Exceeded
@@ -3798,48 +3824,91 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
         {/* LEADS LIST MONTH & TIMELINE FILTER TABS */}
         <div className="bg-white border-b border-slate-200 px-5 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5 mr-1">
-              <Calendar className="w-4 h-4 text-indigo-600" />
-              <span>Leads Month:</span>
-            </span>
+            {/* Compact Month Filter Pill (matches Image 1) */}
+            {(() => {
+              const isYearMonth = /^\d{4}-\d{2}$/.test(selectedMonthFilter || '');
+              const monthValue = isYearMonth ? selectedMonthFilter : '';
+              const monthLabel = isYearMonth
+                ? new Date(`${selectedMonthFilter}-01T00:00:00+05:30`).toLocaleDateString('en-US', {
+                    month: 'short',
+                    year: 'numeric',
+                    timeZone: 'Asia/Kolkata',
+                  })
+                : 'Select Month';
 
-            {/* This Month Tab (Default Active) */}
-            <button
-              type="button"
-              onClick={() => { setSelectedMonthFilter('THIS_MONTH'); setPage(1); fetchLeads(1, limit, 'THIS_MONTH'); }}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-2 cursor-pointer border ${selectedMonthFilter === 'THIS_MONTH'
-                ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-indigo-50 hover:text-indigo-700'
-                }`}
-            >
-              <span>📅 This Month ({monthLabels.thisMonth})</span>
-              <span className={`text-[10px] px-2 py-0.5 rounded-full font-extrabold ${selectedMonthFilter === 'THIS_MONTH' ? 'bg-white/20 text-white' : 'bg-indigo-100 text-indigo-800'
-                }`}>
-                {isAdmin ? (analytics?.thisMonthCount ?? 0) : myThisMonthCount}
-              </span>
-              <span className="text-[10px] opacity-80 font-medium">
-                (₹{Number(isAdmin ? (analytics?.thisMonthFunnel || 0) : myThisMonthFunnel).toLocaleString('en-IN')})
-              </span>
-            </button>
+              return (
+                <div
+                  onClick={(e) => {
+                    const inputEl = e.currentTarget.querySelector('input[type="month"]');
+                    if (inputEl && typeof inputEl.showPicker === 'function') {
+                      try {
+                        inputEl.showPicker();
+                      } catch {
+                        inputEl.focus();
+                      }
+                    }
+                  }}
+                  className="relative inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:border-slate-300 text-xs font-semibold text-slate-700 shadow-2xs transition cursor-pointer"
+                >
+                  <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <span className="text-slate-800 font-semibold">{monthLabel}</span>
+                  <input
+                    type="month"
+                    value={monthValue}
+                    onChange={(e) => {
+                      const nextMonth = e.target.value || 'ALL';
+                      setSelectedMonthFilter(nextMonth);
+                      setPage(1);
+                      fetchLeads(1, limit, nextMonth);
+                    }}
+                    title="Filter leads by month"
+                    className={`absolute inset-y-0 left-0 opacity-0 cursor-pointer [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:cursor-pointer ${isYearMonth ? 'w-[calc(100%-28px)]' : 'w-full'}`}
+                  />
+                  {isYearMonth && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedMonthFilter('ALL');
+                        setPage(1);
+                        fetchLeads(1, limit, 'ALL');
+                      }}
+                      className="relative z-10 text-slate-400 hover:text-rose-600 p-0.5 cursor-pointer"
+                      title="Clear month filter"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
 
-            {/* Next Month Tab */}
-            <button
-              type="button"
-              onClick={() => { setSelectedMonthFilter('NEXT_MONTH'); setPage(1); fetchLeads(1, limit, 'NEXT_MONTH'); }}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-2 cursor-pointer border ${selectedMonthFilter === 'NEXT_MONTH'
-                ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                : 'bg-emerald-50/60 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
-                }`}
-            >
-              <span>🚀 Next Month ({monthLabels.nextMonth})</span>
-              <span className={`text-[10px] px-2 py-0.5 rounded-full font-extrabold ${selectedMonthFilter === 'NEXT_MONTH' ? 'bg-white/20 text-white' : 'bg-emerald-200 text-emerald-900'
-                }`}>
-                {isAdmin ? (analytics?.nextMonthCount ?? 0) : myNextMonthCount}
-              </span>
-              <span className="text-[10px] opacity-80 font-medium">
-                (₹{Number(isAdmin ? (analytics?.nextMonthFunnel || 0) : myNextMonthFunnel).toLocaleString('en-IN')})
-              </span>
-            </button>
+            {/* Compact Date Filter Input (matches Image 1) */}
+            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:border-slate-300 text-xs font-medium text-slate-700 shadow-2xs transition">
+              <input
+                type="date"
+                value={selectedLoggedDate}
+                onChange={(e) => {
+                  setSelectedLoggedDate(e.target.value);
+                  setPage(1);
+                }}
+                title="Filter by specific logged date"
+                className="bg-transparent text-xs text-slate-700 font-medium focus:outline-none cursor-pointer"
+              />
+              {selectedLoggedDate && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedLoggedDate('');
+                    setPage(1);
+                  }}
+                  className="text-slate-400 hover:text-rose-600 p-0.5 cursor-pointer"
+                  title="Clear date filter"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
 
             {/* Pending Follow-ups Tab */}
             <button

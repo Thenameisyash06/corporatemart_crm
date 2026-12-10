@@ -283,6 +283,10 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
 
   const handleVerifyBalancePayment = async (action, paymentId) => {
     if (!selectedDeal) return;
+    if (action === 'REJECT' && !discrepancyNote.trim()) {
+      toast.warning('Please select or enter a discrepancy reason before rejecting.');
+      return;
+    }
     try {
       setActionLoading(true);
       setFeedback(null);
@@ -1254,10 +1258,33 @@ export default function AccountsWorkbench({ currentUser, onRefreshParent, onOpen
                     </div>
                   </div>
 
+                  <div className="space-y-2 pt-2 border-t border-amber-200">
+                    <label className="text-xs text-amber-950 font-semibold block">
+                      Discrepancy Reason (mandatory if rejecting balance tranche):
+                    </label>
+                    <select
+                      value={COMMON_DISCREPANCY_REASONS.includes(discrepancyNote) ? discrepancyNote : ''}
+                      onChange={(e) => setDiscrepancyNote(e.target.value)}
+                      className="w-full bg-white border border-amber-300 rounded-lg px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-amber-600"
+                    >
+                      <option value="">-- Choose standard discrepancy reason --</option>
+                      {COMMON_DISCREPANCY_REASONS.map((r, i) => (
+                        <option key={i} value={r}>{r}</option>
+                      ))}
+                    </select>
+                    <textarea
+                      rows={2}
+                      value={discrepancyNote}
+                      onChange={(e) => setDiscrepancyNote(e.target.value)}
+                      placeholder="Type detailed discrepancy note for BDM correction..."
+                      className="w-full bg-white border border-amber-300 rounded-lg p-2.5 text-xs text-slate-800 focus:outline-none focus:border-amber-600"
+                    />
+                  </div>
+
                   <div className="flex flex-col sm:flex-row items-center justify-end gap-2 pt-2 border-t border-amber-200">
                     <button
                       onClick={() => handleVerifyBalancePayment('REJECT', pendingBalancePayment.id)}
-                      disabled={actionLoading}
+                      disabled={!discrepancyNote.trim() || actionLoading}
                       className="w-full sm:w-auto px-4 py-2 bg-white hover:bg-rose-50 text-rose-700 rounded-md text-xs font-medium border border-rose-300 transition disabled:opacity-40"
                     >
                       Reject Balance Tranche

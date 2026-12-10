@@ -956,30 +956,50 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
     : 'PENDING';
   const isMilestoneSetToComplete = currentMilestone === 'COMPLETED';
 
+  const isKinjalHandoverService = (s) =>
+    Boolean((s?.notes || '').toLowerCase().includes('pitch deck is sent to client'));
+
   // Filtered Services for Manager View
   const filteredServices = useMemo(() => {
     return allServices.filter((s) => {
       if (selectedSectorFilter !== 'ALL' && s.sectorId !== selectedSectorFilter) return false;
 
-      // Status Filter: ACTIVE by default removes completed services from active allocation table
+      // Status Filter: ACTIVE by default removes completed services from active allocation table,
+      // while keeping Kinjal's pitch-deck handovers visible for re-allocation AND in Completed.
       const statusUpper = (s.status || '').toUpperCase();
       if (selectedStatusFilter === 'ACTIVE') {
         if (statusUpper === 'COMPLETED') return false;
       } else if (selectedStatusFilter === 'COMPLETED') {
-        if (statusUpper !== 'COMPLETED') return false;
+        if (statusUpper !== 'COMPLETED' && !isKinjalHandoverService(s)) return false;
       } else if (selectedStatusFilter === 'NOT_STARTED') {
         if (statusUpper !== 'PENDING' && statusUpper !== 'ASSIGNED' && statusUpper !== 'NOT_STARTED') return false;
       } else if (selectedStatusFilter !== 'ALL' && statusUpper !== selectedStatusFilter.toUpperCase()) {
         return false;
       }
 
-      // Assignee Filter
+      // Assignee Filter (in Completed tab, match whoever completed it, including Kinjal's pitch-deck handovers)
       if (selectedAssigneeFilter === 'UNASSIGNED') {
         if (s.assignedOpsUserId) return false;
       } else if (selectedAssigneeFilter === 'MY_TASKS') {
         if (s.assignedOpsUserId !== currentUser?.id) return false;
       } else if (selectedAssigneeFilter !== 'ALL') {
-        if (s.assignedOpsUserId !== selectedAssigneeFilter) return false;
+        if (selectedStatusFilter === 'COMPLETED') {
+          const selectedMember = (opsTeam || []).find((m) => m.id === selectedAssigneeFilter);
+          const isSelectedKinjal = Boolean(
+            selectedMember &&
+            ((selectedMember.email || '').toLowerCase().trim() === 'kinjal.pandya@corporatemart.com' ||
+              (selectedMember.fullName || '').toLowerCase().includes('kinjal'))
+          );
+          if (statusUpper === 'COMPLETED') {
+            if (s.assignedOpsUserId !== selectedAssigneeFilter) return false;
+          } else if (isKinjalHandoverService(s)) {
+            if (!isSelectedKinjal) return false;
+          } else {
+            return false;
+          }
+        } else if (s.assignedOpsUserId !== selectedAssigneeFilter) {
+          return false;
+        }
       }
 
       // Urgency Filter
@@ -1015,7 +1035,7 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
       const bUnassigned = !b.assignedOpsUserId ? 0 : 1;
       return aUnassigned - bUnassigned;
     });
-  }, [allServices, selectedSectorFilter, selectedStatusFilter, selectedAssigneeFilter, selectedUrgencyFilter, selectedAllocationDate, searchQuery, currentUser]);
+  }, [allServices, opsTeam, selectedSectorFilter, selectedStatusFilter, selectedAssigneeFilter, selectedUrgencyFilter, selectedAllocationDate, searchQuery, currentUser]);
 
   // ---------------------------------------------------------------------------
   // TEAM CAPACITY & WORKLOAD METRICS
@@ -3013,7 +3033,7 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                 Completed & Cleared
               </span>
               <div className="text-xl font-extrabold text-emerald-600 mt-0.5">
-                {allServices.filter((s) => s.status === 'COMPLETED').length}
+                {allServices.filter((s) => s.status === 'COMPLETED' || isKinjalHandoverService(s)).length}
               </div>
               <div className="text-[11px] text-emerald-700/80 mt-1">
                 Cleared from active queue
@@ -3135,7 +3155,9 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                   <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[11px]">
                     <th className="py-3 px-4">Deal / Client</th>
                     <th className="py-3 px-4">Service Task & Sector</th>
-                    <th className="py-3 px-4">Assigned Specialist</th>
+                    <th className="py-3 px-4">
+                      {selectedStatusFilter === 'COMPLETED' ? 'Completed By' : 'Assigned Specialist'}
+                    </th>
                     <th className="py-3 px-4">
                       Target Deadline <span className="text-rose-500 font-extrabold">*</span>
                     </th>
@@ -3223,67 +3245,99 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                             )}
                           </td>
 
-                          {/* Assigned Specialist */}
+                          {/* Assigned Specialist / Completed By */}
                           <td className="py-3.5 px-4 min-w-[200px]">
-                            <select
-                              value={svc.assignedOpsUserId || ''}
-                              onChange={(e) => {
-                                const newSpecialistId = e.target.value || null;
-                                if (newSpecialistId && !svc.targetCompletionDate) {
-                                  toast.warning(
-                                    'Target Deadline is mandatory. Please select a deadline date before or when assigning a specialist.',
-                                    'Target Deadline Mandatory'
-                                  );
-                                  setFeedback({
-                                    type: 'error',
-                                    message: 'Target Deadline is mandatory for this service. Please set a target deadline date.',
-                                  });
-                                  const dateInput = document.getElementById(`deadline-${svc.id}`);
-                                  if (dateInput) {
-                                    dateInput.focus();
-                                    dateInput.showPicker?.();
-                                  }
-                                  return;
-                                }
-                                handleUpdateService(svc.dealId, svc.id, {
-                                  assignedOpsUserId: newSpecialistId,
-                                });
-                              }}
-                              disabled={actionLoading}
-                              className={`w-full text-xs font-semibold rounded-lg px-2.5 py-1.5 border focus:outline-none ${svc.assignedOpsUserId
-                                  ? 'bg-white border-slate-300 text-slate-900'
-                                  : 'bg-amber-50/70 border-amber-300 text-amber-800'
-                                }`}
-                            >
-                              <option value="">-- Unassigned (Open in Pool) --</option>
-                              <optgroup label="Sector Recommended Specialists">
-                                {(opsTeam || [])
-                                  .filter((m) =>
-                                    sectorMeta?.specialists?.some((name) => (m.fullName || '').includes(name.split(' ')[0]))
-                                  )
-                                  .map((m) => (
-                                    <option key={m.id} value={m.id}>
-                                      ⭐ {m.fullName}
-                                    </option>
-                                  ))}
-                              </optgroup>
-                              <optgroup label="Other Operations Members">
-                                {(opsTeam || [])
-                                  .filter(
-                                    (m) =>
-                                      !sectorMeta?.specialists?.some((name) => (m.fullName || '').includes(name.split(' ')[0]))
-                                  )
-                                  .map((m) => (
-                                    <option key={m.id} value={m.id}>
-                                      {m.fullName}
-                                    </option>
-                                  ))}
-                              </optgroup>
-                            </select>
-                            {isAssignedToMe && (
-                              <div className="text-[10px] text-indigo-700 font-semibold mt-1">
-                                Assigned to You
+                            {selectedStatusFilter === 'COMPLETED' ? (
+                              <div className="space-y-1">
+                                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
+                                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                  <span>
+                                    {svc.status === 'COMPLETED'
+                                      ? (svc.assignedOpsUser?.fullName || 'Completed')
+                                      : 'Kinjal Pandya'}
+                                  </span>
+                                </div>
+                                {svc.status === 'COMPLETED' && svc.completedAt && (
+                                  <div className="text-[10px] text-slate-500 font-mono">
+                                    {new Date(svc.completedAt).toLocaleString('en-IN', {
+                                      day: '2-digit',
+                                      month: 'short',
+                                      year: 'numeric',
+                                      hour: '2-digit',
+                                      minute: '2-digit',
+                                      hour12: true,
+                                    })}
+                                  </div>
+                                )}
+                                {svc.status !== 'COMPLETED' && isKinjalHandoverService(svc) && (
+                                  <div className="text-[10px] text-slate-500">
+                                    Re-allocated to: <strong className="text-slate-700">{svc.assignedOpsUser?.fullName || 'Unassigned (Pool)'}</strong>
+                                  </div>
+                                )}
                               </div>
+                            ) : (
+                              <>
+                                <select
+                                  value={svc.assignedOpsUserId || ''}
+                                  onChange={(e) => {
+                                    const newSpecialistId = e.target.value || null;
+                                    if (newSpecialistId && !svc.targetCompletionDate) {
+                                      toast.warning(
+                                        'Target Deadline is mandatory. Please select a deadline date before or when assigning a specialist.',
+                                        'Target Deadline Mandatory'
+                                      );
+                                      setFeedback({
+                                        type: 'error',
+                                        message: 'Target Deadline is mandatory for this service. Please set a target deadline date.',
+                                      });
+                                      const dateInput = document.getElementById(`deadline-${svc.id}`);
+                                      if (dateInput) {
+                                        dateInput.focus();
+                                        dateInput.showPicker?.();
+                                      }
+                                      return;
+                                    }
+                                    handleUpdateService(svc.dealId, svc.id, {
+                                      assignedOpsUserId: newSpecialistId,
+                                    });
+                                  }}
+                                  disabled={actionLoading}
+                                  className={`w-full text-xs font-semibold rounded-lg px-2.5 py-1.5 border focus:outline-none ${svc.assignedOpsUserId
+                                      ? 'bg-white border-slate-300 text-slate-900'
+                                      : 'bg-amber-50/70 border-amber-300 text-amber-800'
+                                    }`}
+                                >
+                                  <option value="">-- Unassigned (Open in Pool) --</option>
+                                  <optgroup label="Sector Recommended Specialists">
+                                    {(opsTeam || [])
+                                      .filter((m) =>
+                                        sectorMeta?.specialists?.some((name) => (m.fullName || '').includes(name.split(' ')[0]))
+                                      )
+                                      .map((m) => (
+                                        <option key={m.id} value={m.id}>
+                                          ⭐ {m.fullName}
+                                        </option>
+                                      ))}
+                                  </optgroup>
+                                  <optgroup label="Other Operations Members">
+                                    {(opsTeam || [])
+                                      .filter(
+                                        (m) =>
+                                          !sectorMeta?.specialists?.some((name) => (m.fullName || '').includes(name.split(' ')[0]))
+                                      )
+                                      .map((m) => (
+                                        <option key={m.id} value={m.id}>
+                                          {m.fullName}
+                                        </option>
+                                      ))}
+                                  </optgroup>
+                                </select>
+                                {isAssignedToMe && (
+                                  <div className="text-[10px] text-indigo-700 font-semibold mt-1">
+                                    Assigned to You
+                                  </div>
+                                )}
+                              </>
                             )}
                           </td>
 
