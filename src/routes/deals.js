@@ -2342,16 +2342,6 @@ router.patch('/:id/services/:serviceId', authenticateToken, requireRoles('OPERAT
     if (status === 'COMPLETED') {
       const parentDeal = currentService.deal;
 
-      // Requirement: Full payment must be received and verified before service can be marked as COMPLETED
-      const totalAmt = Math.round(parseFloat(parentDeal?.totalAmount || 0));
-      const receivedAmt = Math.round(parseFloat(parentDeal?.amountReceived || 0));
-      const pendingAmt = Math.max(0, Math.round(parseFloat(parentDeal?.pendingAmount ?? (totalAmt - receivedAmt))));
-      if (pendingAmt > 0 || !parentDeal?.isAccountsVerified) {
-        return res.status(400).json({
-          error: `Service cannot be marked as COMPLETED until full payment is received and verified by Accounts (Pending: ₹${pendingAmt.toLocaleString('en-IN')}).`,
-        });
-      }
-
       // Requirement: Deliverable must be submitted before service can be marked as COMPLETED
       const dealDocuments = parentDeal?.documents || [];
       if (!hasDeliverableDocument(dealDocuments)) {
