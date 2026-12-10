@@ -2,7 +2,7 @@ const MICROSOFT_CLIENT_ID = process.env.MICROSOFT_CLIENT_ID;
 const MICROSOFT_CLIENT_SECRET = process.env.MICROSOFT_CLIENT_SECRET;
 const MICROSOFT_TENANT_ID = process.env.MICROSOFT_TENANT_ID;
 const MICROSOFT_EMAIL = process.env.MICROSOFT_EMAIL || 'Admin@corporate-mart.com';
-const PERMANENT_CC_EMAIL = process.env.PERMANENT_CC_EMAIL || 'rohit@corporate-mart.com';
+const PERMANENT_CC_EMAIL = process.env.PERMANENT_CC_EMAIL || 'Rohitdave@corporate-mart.com';
 
 // Cache token in memory to avoid requesting a new token for every email
 let tokenCache = {
