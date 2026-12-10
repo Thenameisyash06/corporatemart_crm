@@ -2514,7 +2514,7 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
                   value={adminCockpitSearch}
                   onChange={(e) => setAdminCockpitSearch(e.target.value)}
                   placeholder="Search by name or team..."
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg pl-8.5 pr-8 py-1.5 text-xs text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-slate-800"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg pl-9 pr-8 py-1.5 text-xs text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-slate-800"
                 />
                 {adminCockpitSearch && (
                   <button

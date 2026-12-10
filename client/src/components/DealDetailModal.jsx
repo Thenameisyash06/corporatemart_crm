@@ -393,33 +393,6 @@ export default function DealDetailModal({ dealId, isOpen, onClose, currentUser, 
               {STAGE_CONFIG[deal.stage]?.label}
             </span>
 
-            {/* Email Client Button */}
-            {deal.client?.email && (
-              <button
-                type="button"
-                onClick={() => {
-                  const autoDocIds = [];
-                  (deal?.documents || []).forEach((d) => {
-                    if (d.documentType === 'LEGAL_AGREEMENT' || d.documentType === 'FINAL_DELIVERABLE_CERTIFICATE') {
-                      autoDocIds.push(d.id);
-                    }
-                  });
-                  setEmailForm({
-                    subject: `Status Update - Deal #${deal.dealCode} | Corporate Mart`,
-                    message: `Your service dossier has advanced to ${STAGE_CONFIG[deal.stage]?.label || deal.stage}. Our operations and compliance specialists are actively progressing your filing.`,
-                    documentIds: autoDocIds,
-                  });
-                  setEmailModalOpen(true);
-                }}
-                disabled={actionLoading || deletingDeal}
-                className="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition shadow-2xs"
-                title={`Send manual status email update to ${deal.client.email}`}
-              >
-                <Mail className="w-3.5 h-3.5 text-indigo-600" />
-                <span>Email Client</span>
-              </button>
-            )}
-
             {/* Delete Deal Button */}
             {(currentUser?.role === 'ADMIN' || currentUser?.role === 'BDM' || currentUser?.id === deal.bdmId) && (
               <button
