@@ -2972,12 +2972,12 @@ router.patch('/:id/count-in-last-month', authenticateToken, requireRoles('ADMIN'
       });
 
       await tx.payment.updateMany({
-        where: { dealId: id },
+        where: { dealId: id, trancheNumber: 1 },
         data: { paymentDate: targetDt, createdAt: targetDt },
       });
 
       await tx.payment.updateMany({
-        where: { dealId: id, verifiedAt: { not: null } },
+        where: { dealId: id, trancheNumber: 1, verifiedAt: { not: null } },
         data: { verifiedAt: targetDt },
       });
 

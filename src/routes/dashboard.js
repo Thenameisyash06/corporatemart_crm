@@ -348,7 +348,7 @@ router.get('/admin-overview', authenticateToken, requireRoles('ADMIN'), async (r
             select: { id: true, fullName: true },
           },
           payments: {
-            select: { id: true, amount: true, status: true },
+            select: { id: true, amount: true, status: true, trancheNumber: true, paymentDate: true, createdAt: true },
           },
           services: {
             select: {

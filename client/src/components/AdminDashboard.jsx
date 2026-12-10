@@ -860,16 +860,19 @@ export default function AdminDashboard({
   // Filtered Deals (supports both dropdowns and DashboardStats pipeline cards)
   const filteredDeals = allDeals.filter((d) => {
     if (dealFilterDate || dealFilterYear || dealFilterMonth) {
-      const parsedDate = d.createdAt ? new Date(d.createdAt) : null;
-      const dealDateKey =
-        parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate.toLocaleDateString('en-CA') : '';
-      if (!dealDateKey) return false;
-      if (dealFilterDate) {
-        if (dealDateKey !== dealFilterDate) return false;
-      } else {
-        if (dealFilterYear && dealDateKey.slice(0, 4) !== dealFilterYear) return false;
-        if (dealFilterMonth && dealDateKey.slice(5, 7) !== dealFilterMonth) return false;
-      }
+      const matchesDateVal = (rawDate) => {
+        if (!rawDate) return false;
+        const parsedDate = new Date(rawDate);
+        const key = !Number.isNaN(parsedDate.getTime()) ? parsedDate.toLocaleDateString('en-CA') : '';
+        if (!key) return false;
+        if (dealFilterDate) return key === dealFilterDate;
+        if (dealFilterYear && key.slice(0, 4) !== dealFilterYear) return false;
+        if (dealFilterMonth && key.slice(5, 7) !== dealFilterMonth) return false;
+        return true;
+      };
+      const dealMatches = matchesDateVal(d.createdAt);
+      const paymentMatches = Array.isArray(d.payments) && d.payments.some((p) => matchesDateVal(p.paymentDate || p.createdAt));
+      if (!dealMatches && !paymentMatches) return false;
     }
     if (pipelineStageKey) {
       if (pipelineStageKey === 'STAGE_04_ACCOUNTS_VERIFICATION') {
