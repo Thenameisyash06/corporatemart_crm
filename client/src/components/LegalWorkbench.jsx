@@ -722,23 +722,26 @@ export default function LegalWorkbench({ currentUser, onRefreshParent, onOpenDos
 
             {/* Sub-filter for Forwarded tab: With Agreement vs Without Agreement */}
             {activeQueueTab === 'forwarded' && (
-              <div className="flex items-center gap-1 text-[11px]">
+              <div className="flex items-stretch gap-1 text-[11px]">
                 {[
-                  { id: 'ALL', label: `All (${forwardedQueueDeals.length})` },
-                  { id: 'WITH_AGREEMENT', label: `With Agreement (${forwardedQueueDeals.filter(dealHasAgreement).length})` },
-                  { id: 'WITHOUT_AGREEMENT', label: `Without (${forwardedQueueDeals.filter((d) => !dealHasAgreement(d)).length})` },
+                  { id: 'ALL', label: 'All', count: forwardedQueueDeals.length },
+                  { id: 'WITH_AGREEMENT', label: 'With Agreement', count: forwardedQueueDeals.filter(dealHasAgreement).length },
+                  { id: 'WITHOUT_AGREEMENT', label: 'Without', count: forwardedQueueDeals.filter((d) => !dealHasAgreement(d)).length },
                 ].map((opt) => (
                   <button
                     key={opt.id}
                     type="button"
                     onClick={() => setForwardedAgreementFilter(opt.id)}
-                    className={`flex-1 py-1 px-1.5 rounded border font-semibold transition cursor-pointer truncate ${
+                    className={`flex-1 py-1.5 px-1.5 rounded border font-semibold transition cursor-pointer flex flex-col items-center justify-center leading-tight text-center ${
                       forwardedAgreementFilter === opt.id
                         ? 'bg-slate-900 text-white border-slate-900'
                         : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
                     }`}
                   >
-                    {opt.label}
+                    <span className="whitespace-nowrap">{opt.label}</span>
+                    <span className={`text-[10px] font-bold mt-0.5 ${forwardedAgreementFilter === opt.id ? 'text-slate-200' : 'text-slate-500'}`}>
+                      ({opt.count})
+                    </span>
                   </button>
                 ))}
               </div>
