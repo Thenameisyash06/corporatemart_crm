@@ -651,6 +651,7 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
   const [selectedAssigneeFilter, setSelectedAssigneeFilter] = useState('ALL');
   const [selectedUrgencyFilter, setSelectedUrgencyFilter] = useState('ALL'); // 'ALL' | 'OVERDUE' | 'DUE_48H' | 'THIS_WEEK'
   const [selectedAllocationDate, setSelectedAllocationDate] = useState(''); // 'YYYY-MM-DD' allocation arrival date filter
+  const [selectedAgeFilter, setSelectedAgeFilter] = useState('ALL'); // 'ALL' | '60_DAYS' | '90_DAYS'
 
   // Fetch Deals and Operations Users
   const fetchOpsData = async ({ silent = false } = {}) => {
@@ -764,6 +765,10 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
         const allocationDateKey = allocationReceivedAt
           ? new Date(allocationReceivedAt).toLocaleDateString('en-CA')
           : '';
+        const systemStartRaw = d.createdAt || d.client?.createdAt || s.createdAt;
+        const systemAgeDays = systemStartRaw
+          ? Math.max(0, Math.floor((now.getTime() - new Date(systemStartRaw).getTime()) / (1000 * 60 * 60 * 24)))
+          : 0;
 
         list.push({
           ...s,
@@ -781,6 +786,7 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
           deadlineStatus,
           allocationReceivedAt,
           allocationDateKey,
+          systemAgeDays,
           deal: d,
         });
       });
@@ -1016,6 +1022,14 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
         return false;
       }
 
+      // Company System Age Filter (60+ / 90+ Days Old)
+      if (selectedAgeFilter === '60_DAYS' && (s.systemAgeDays || 0) < 60) {
+        return false;
+      }
+      if (selectedAgeFilter === '90_DAYS' && (s.systemAgeDays || 0) < 90) {
+        return false;
+      }
+
       // Search
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
@@ -1035,7 +1049,7 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
       const bUnassigned = !b.assignedOpsUserId ? 0 : 1;
       return aUnassigned - bUnassigned;
     });
-  }, [allServices, opsTeam, selectedSectorFilter, selectedStatusFilter, selectedAssigneeFilter, selectedUrgencyFilter, selectedAllocationDate, searchQuery, currentUser]);
+  }, [allServices, opsTeam, selectedSectorFilter, selectedStatusFilter, selectedAssigneeFilter, selectedUrgencyFilter, selectedAllocationDate, selectedAgeFilter, searchQuery, currentUser]);
 
   // ---------------------------------------------------------------------------
   // TEAM CAPACITY & WORKLOAD METRICS
@@ -3116,6 +3130,18 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                 <option value="OVERDUE">Overdue Only</option>
                 <option value="DUE_48H">Due in 48 Hours</option>
                 <option value="THIS_WEEK">Due This Week</option>
+              </select>
+
+              {/* Company Age Filter (60+ / 90+ Days Old) */}
+              <select
+                value={selectedAgeFilter}
+                onChange={(e) => setSelectedAgeFilter(e.target.value)}
+                title="Filter companies by how long they have been in the system"
+                className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-700 font-medium focus:outline-none focus:border-slate-800"
+              >
+                <option value="ALL">All Company Ages</option>
+                <option value="60_DAYS">60+ Days Old</option>
+                <option value="90_DAYS">90+ Days Old</option>
               </select>
 
               {/* Assignee Filter */}
