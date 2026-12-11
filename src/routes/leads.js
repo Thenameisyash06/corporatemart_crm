@@ -1245,8 +1245,8 @@ router.get('/', authenticateToken, requireRoles('BDM', 'ADMIN'), async (req, res
       }
     });
 
-    // 2. Distribute activeSummaryRows (filtered by active month / pending follow-ups & table filters) to BDMs and Leaders
-    activeSummaryRows.forEach((l) => {
+    // 2. Distribute summaryRows (full dataset across all months & statuses) to BDMs and Leaders
+    summaryRows.forEach((l) => {
       const bdm1 = getCanonicalBdmName(l.bdmName1);
       const bdm2 = getCanonicalBdmName(l.bdmName2);
       const ldr = getCanonicalBdmName(l.leaderName);
