@@ -3182,10 +3182,10 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                     <th className="py-3 px-4">Deal / Client</th>
                     <th className="py-3 px-4">Service Task & Sector</th>
                     <th className="py-3 px-4">
-                      {selectedStatusFilter === 'COMPLETED' ? 'Completed By' : 'Assigned Specialist'}
+                      Target Deadline <span className="text-rose-500 font-extrabold">*</span>
                     </th>
                     <th className="py-3 px-4">
-                      Target Deadline <span className="text-rose-500 font-extrabold">*</span>
+                      {selectedStatusFilter === 'COMPLETED' ? 'Completed By' : 'Assigned Specialist'}
                     </th>
                   </tr>
                 </thead>
@@ -3267,6 +3267,52 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                               <div className="mt-1.5 inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-semibold">
                                 <MessageSquare className="w-3 h-3 text-amber-600 shrink-0" />
                                 <span>{svc.notes}</span>
+                              </div>
+                            )}
+                          </td>
+
+                          {/* Target Deadline */}
+                          <td className="py-3.5 px-4 min-w-[150px]">
+                            <input
+                              id={`deadline-${svc.id}`}
+                              type="date"
+                              required
+                              defaultValue={
+                                svc.targetCompletionDate
+                                  ? new Date(svc.targetCompletionDate).toISOString().split('T')[0]
+                                  : ''
+                              }
+                              onChange={(e) => {
+                                const newDate = e.target.value;
+                                if (!newDate) {
+                                  toast.warning('Target Deadline is mandatory and cannot be cleared.', 'Target Deadline Required');
+                                  return;
+                                }
+                                handleUpdateService(svc.dealId, svc.id, {
+                                  targetCompletionDate: newDate,
+                                });
+                              }}
+                              className={`w-full rounded-lg px-2 py-1 text-xs focus:outline-none ${!svc.targetCompletionDate
+                                  ? 'bg-rose-50 border-2 border-rose-300 text-rose-900 font-bold focus:border-rose-500'
+                                  : 'bg-slate-50 border border-slate-200 text-slate-800 focus:bg-white focus:border-slate-800'
+                                }`}
+                            />
+                            {!svc.targetCompletionDate ? (
+                              <div className="text-[10px] text-rose-600 font-bold mt-1 flex items-center gap-1">
+                                <AlertCircle className="w-3 h-3 text-rose-500" /> Deadline Mandatory *
+                              </div>
+                            ) : (
+                              <div className="mt-1">
+                                <span
+                                  className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${svc.isOverdue
+                                      ? 'bg-rose-100 text-rose-800'
+                                      : svc.daysLeft <= 2
+                                        ? 'bg-amber-100 text-amber-800'
+                                        : 'bg-emerald-100 text-emerald-800'
+                                    }`}
+                                >
+                                  {svc.deadlineStatus}
+                                </span>
                               </div>
                             )}
                           </td>
@@ -3364,52 +3410,6 @@ export default function OperationsWorkbench({ currentUser, onRefreshParent, onOp
                                   </div>
                                 )}
                               </>
-                            )}
-                          </td>
-
-                          {/* Target Deadline */}
-                          <td className="py-3.5 px-4 min-w-[150px]">
-                            <input
-                              id={`deadline-${svc.id}`}
-                              type="date"
-                              required
-                              defaultValue={
-                                svc.targetCompletionDate
-                                  ? new Date(svc.targetCompletionDate).toISOString().split('T')[0]
-                                  : ''
-                              }
-                              onChange={(e) => {
-                                const newDate = e.target.value;
-                                if (!newDate) {
-                                  toast.warning('Target Deadline is mandatory and cannot be cleared.', 'Target Deadline Required');
-                                  return;
-                                }
-                                handleUpdateService(svc.dealId, svc.id, {
-                                  targetCompletionDate: newDate,
-                                });
-                              }}
-                              className={`w-full rounded-lg px-2 py-1 text-xs focus:outline-none ${!svc.targetCompletionDate
-                                  ? 'bg-rose-50 border-2 border-rose-300 text-rose-900 font-bold focus:border-rose-500'
-                                  : 'bg-slate-50 border border-slate-200 text-slate-800 focus:bg-white focus:border-slate-800'
-                                }`}
-                            />
-                            {!svc.targetCompletionDate ? (
-                              <div className="text-[10px] text-rose-600 font-bold mt-1 flex items-center gap-1">
-                                <AlertCircle className="w-3 h-3 text-rose-500" /> Deadline Mandatory *
-                              </div>
-                            ) : (
-                              <div className="mt-1">
-                                <span
-                                  className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${svc.isOverdue
-                                      ? 'bg-rose-100 text-rose-800'
-                                      : svc.daysLeft <= 2
-                                        ? 'bg-amber-100 text-amber-800'
-                                        : 'bg-emerald-100 text-emerald-800'
-                                    }`}
-                                >
-                                  {svc.deadlineStatus}
-                                </span>
-                              </div>
                             )}
                           </td>
                         </tr>
