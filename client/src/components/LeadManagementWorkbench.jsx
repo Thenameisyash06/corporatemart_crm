@@ -331,6 +331,7 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
   const [selectedBdmDetailModal, setSelectedBdmDetailModal] = useState(null);
   const [adminCockpitTab, setAdminCockpitTab] = useState('ALL'); // 'ALL' | 'LEADERS' | 'MEMBERS' | 'ACTIVE_ONLY'
   const [adminCockpitSearch, setAdminCockpitSearch] = useState('');
+  const [dailyProspectDate, setDailyProspectDate] = useState(() => new Date().toLocaleDateString('en-CA'));
   const [bdmDetailModalTab, setBdmDetailModalTab] = useState('FOLLOWUPS'); // 'FOLLOWUPS' | 'METRICS' | 'PROSPECT_REPORT'
   const [prospectReportMonth, setProspectReportMonth] = useState(() => {
     const now = new Date();
@@ -1711,6 +1712,24 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
     return list;
   }, [isAdmin, analytics, leads, getLeadOverdueInfo]);
 
+  const getMemberDailyProspectLeads = useCallback((member, dateStr) => {
+    if (!dateStr || !member?.leads) return [];
+    return member.leads.filter((l) => {
+      if (!l.createdAt) return false;
+      const parsed = new Date(l.createdAt);
+      if (Number.isNaN(parsed.getTime())) return false;
+      return parsed.toLocaleDateString('en-CA') === dateStr;
+    });
+  }, []);
+
+  const dailyProspectTotalCount = useMemo(() => {
+    const seen = new Set();
+    adminBdmCards.forEach((c) => {
+      getMemberDailyProspectLeads(c, dailyProspectDate).forEach((l) => seen.add(l.id));
+    });
+    return seen.size;
+  }, [adminBdmCards, dailyProspectDate, getMemberDailyProspectLeads]);
+
   // Filtered cards for display in Cockpit based on Tab, Sort and Search
   const filteredAdminCards = useMemo(() => {
     let result = adminBdmCards;
@@ -1746,7 +1765,7 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
     });
 
     return result;
-  }, [adminBdmCards, adminCockpitTab, adminCockpitSort, adminCockpitSearch]);
+  }, [adminBdmCards, adminCockpitTab, adminCockpitSort, adminCockpitSearch, dailyProspectDate, getMemberDailyProspectLeads]);
 
   const pendingFollowupsBdmCount = useMemo(() => {
     return adminBdmCards.filter((c) => (c.pendingFollowupsCount || 0) > 0).length;
@@ -2555,6 +2574,50 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
             </div>
           </div>
 
+          {/* Prospect Date Calendar Filter Bar */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                <Calendar className="w-3.5 h-3.5 text-indigo-600" />
+                <span>Prospects Date:</span>
+              </div>
+              <input
+                type="date"
+                value={dailyProspectDate}
+                max={new Date().toLocaleDateString('en-CA')}
+                onChange={(e) => {
+                  if (e.target.value) setDailyProspectDate(e.target.value);
+                }}
+                className="bg-white border border-slate-200 rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-800 focus:outline-none focus:border-indigo-500 cursor-pointer"
+                title="Select a date to view prospects filled by each BDM & Leader on that day"
+              />
+              {dailyProspectDate !== new Date().toLocaleDateString('en-CA') && (
+                <button
+                  type="button"
+                  onClick={() => setDailyProspectDate(new Date().toLocaleDateString('en-CA'))}
+                  className="px-2 py-1 bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-lg text-[11px] font-semibold transition cursor-pointer"
+                >
+                  Today
+                </button>
+              )}
+            </div>
+            <div className="flex items-center gap-2 text-xs text-slate-600">
+              <span>
+                Total on{' '}
+                <strong className="text-slate-800">
+                  {new Date(`${dailyProspectDate}T00:00:00`).toLocaleDateString('en-IN', {
+                    day: '2-digit',
+                    month: 'short',
+                    year: 'numeric',
+                  })}
+                </strong>:
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-indigo-600 text-white font-bold font-mono text-[11px]">
+                {dailyProspectTotalCount} {dailyProspectTotalCount === 1 ? 'Lead' : 'Leads'}
+              </span>
+            </div>
+          </div>
+
           {/* Cards Grid */}
           {filteredAdminCards.length === 0 ? (
             <div className="bg-slate-50 border border-dashed border-slate-200 rounded-xl p-8 text-center text-xs text-slate-500 space-y-2">
@@ -2715,6 +2778,44 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
                           </span>
                         </div>
                       </div>
+
+                      {/* Daily Prospects Counter (always shown on each BDM & Leader card) */}
+                      {(() => {
+                        const dayLeads = getMemberDailyProspectLeads(member, dailyProspectDate);
+                        const dayCount = dayLeads.length;
+                        const dayLabel =
+                          dailyProspectDate === new Date().toLocaleDateString('en-CA')
+                            ? "Today's Prospects"
+                            : `${new Date(`${dailyProspectDate}T00:00:00`).toLocaleDateString('en-IN', {
+                                day: '2-digit',
+                                month: 'short',
+                              })} Prospects`;
+                        return (
+                          <div
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedBdmDetailModal(member);
+                              setBdmDetailModalTab('PROSPECT_REPORT');
+                              setProspectReportMonth(dailyProspectDate.slice(0, 7));
+                              setSelectedProspectDay(dailyProspectDate);
+                            }}
+                            className={`mt-2.5 px-3 py-1.5 rounded-lg border flex items-center justify-between text-xs cursor-pointer transition ${
+                              dayCount > 0
+                                ? 'bg-emerald-50 border-emerald-200 text-emerald-900 hover:bg-emerald-100/70'
+                                : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                            }`}
+                            title="Click to inspect leads filled on this date"
+                          >
+                            <span className="font-semibold flex items-center gap-1.5">
+                              <Calendar className={`w-3.5 h-3.5 ${dayCount > 0 ? 'text-emerald-600' : 'text-slate-400'}`} />
+                              <span>{dayLabel}</span>
+                            </span>
+                            <span className={`font-mono font-extrabold text-sm ${dayCount > 0 ? 'text-emerald-700' : 'text-slate-500'}`}>
+                              {dayCount}
+                            </span>
+                          </div>
+                        );
+                      })()}
 
                       {/* Detail Metrics: Meeting, Follow-up, EDC */}
                       <div className="mt-3 space-y-1.5 text-xs border-t border-slate-100 pt-2.5">
@@ -5573,17 +5674,35 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
                           </p>
                         ) : (
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-52 overflow-y-auto">
-                            {selectedDayLeads.map((l) => (
-                              <div key={l.id} className="p-2.5 bg-emerald-50/50 border border-emerald-200 rounded-lg text-xs">
-                                <div className="font-bold text-slate-900">{l.companyName}</div>
-                                <div className="text-[11px] text-slate-600">
-                                  {l.directorName || '—'} • {l.mobileNo || '—'}
+                            {selectedDayLeads.map((l) => {
+                              const isLeadSharing = (l.closerStatus || '').toUpperCase().includes('LEAD SHARING');
+                              const isSelfCloser = (l.closerStatus || '').toUpperCase().includes('SELF');
+
+                              return (
+                                <div key={l.id} className="p-2.5 bg-emerald-50/50 border border-emerald-200 rounded-lg text-xs">
+                                  <div className="flex items-start justify-between gap-2">
+                                    <div className="font-bold text-slate-900">{l.companyName}</div>
+                                    {(isLeadSharing || isSelfCloser || l.closerStatus) && (
+                                      <span
+                                        className={`shrink-0 px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+                                          isLeadSharing
+                                            ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                                            : 'bg-slate-100 text-slate-700 border-slate-200'
+                                        }`}
+                                      >
+                                        {l.closerStatus || (isLeadSharing ? 'Lead Sharing' : 'Self Closer')}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="text-[11px] text-slate-600 mt-0.5">
+                                    {l.directorName || '—'} • {l.mobileNo || '—'}
+                                  </div>
+                                  <div className="text-[11px] font-semibold text-emerald-800 mt-0.5">
+                                    Value: ₹{Number(l.dealValue || 0).toLocaleString('en-IN')} • {l.clientStatus || 'Warm'}
+                                  </div>
                                 </div>
-                                <div className="text-[11px] font-semibold text-emerald-800 mt-0.5">
-                                  Value: ₹{Number(l.dealValue || 0).toLocaleString('en-IN')} • {l.clientStatus || 'Warm'}
-                                </div>
-                              </div>
-                            ))}
+                              );
+                            })}
                           </div>
                         )}
                       </div>
