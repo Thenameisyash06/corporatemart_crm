@@ -5498,11 +5498,19 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
                 let filledDaysCount = 0;
                 let missedDaysCount = 0;
                 let totalMonthLeads = 0;
+                let selfCloserMonthCount = 0;
+                let sharingMonthCount = 0;
 
                 for (let d = 1; d <= daysInMonth; d++) {
                   const key = `${year}-${String(monthIdx + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-                  const dayCount = leadsByDate[key]?.length || 0;
+                  const dayLeads = leadsByDate[key] || [];
+                  const dayCount = dayLeads.length;
                   totalMonthLeads += dayCount;
+                  dayLeads.forEach((l) => {
+                    const csUpper = (l.closerStatus || '').toUpperCase();
+                    if (csUpper.includes('SELF')) selfCloserMonthCount += 1;
+                    else if (csUpper.includes('LEAD SHARING')) sharingMonthCount += 1;
+                  });
                   if (key <= todayKey) {
                     if (dayCount > 0) filledDaysCount += 1;
                     else missedDaysCount += 1;
@@ -5552,6 +5560,12 @@ export default function LeadManagementWorkbench({ currentUser, onConvertToDeal, 
                         </span>
                         <span className="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-bold">
                           Total Leads: {totalMonthLeads}
+                        </span>
+                        <span className="px-3 py-1.5 rounded-lg bg-slate-100 border border-slate-300 text-slate-800 font-bold">
+                          Self Closer: {selfCloserMonthCount}
+                        </span>
+                        <span className="px-3 py-1.5 rounded-lg bg-indigo-50 border border-indigo-300 text-indigo-800 font-bold">
+                          Sharing: {sharingMonthCount}
                         </span>
                       </div>
                     </div>
